@@ -5,12 +5,15 @@ import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Failed;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Read;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class FeedSourcesTest {
 
+    private static final Duration DAY = Duration.ofDays(1);
+    private static final Duration WEEK = Duration.ofDays(7);
     private static final Read OLA = new Read("1234567u", "Ola", List.of());
     private static final Read JAN = new Read("7654321u", "Janek", List.of());
     private static final Failed ZOSIA_FOR_GOOD = new Failed("1111111u", false, "wrong password");
@@ -38,12 +41,25 @@ class FeedSourcesTest {
     }
 
     @Test
-    void onlyRejectedLoginsAndCaptchasLeaveAChildOut() {
-        assertThat(FeedSources.failed("x", new LibrusException.InvalidCredentials("wrong")))
+    void onlyARejectedLoginOrCaptchaThatPersistedLeavesAChildOut() {
+        assertThat(FeedSources.failed("x", new LibrusException.InvalidCredentials("wrong"), DAY, DAY))
                 .isEqualTo(new Failed("x", false, "wrong"));
-        assertThat(FeedSources.failed("x", new LibrusException.CaptchaRequired("captcha")).temporary()).isFalse();
-        assertThat(FeedSources.failed("x", new LibrusException.ModuleUnavailable("403 on Grades")).temporary()).isTrue();
-        assertThat(FeedSources.failed("x", new LibrusException.ServiceUnavailable("maintenance")).temporary()).isTrue();
+        assertThat(FeedSources.failed("x", new LibrusException.CaptchaRequired("captcha"), DAY, DAY).temporary())
+                .isFalse();
+        assertThat(FeedSources.failed("x", new LibrusException.ModuleUnavailable("403"), WEEK, DAY).temporary())
+                .isTrue();
+        assertThat(FeedSources.failed("x", new LibrusException.ServiceUnavailable("down"), WEEK, DAY).temporary())
+                .isTrue();
+    }
+
+    @Test
+    void rejectedLoginIsTemporaryUntilItPersisted() {
+        Duration almostADay = DAY.minusSeconds(1);
+
+        assertThat(FeedSources.failed("x", new LibrusException.InvalidCredentials("too many attempts"), almostADay, DAY)
+                .temporary()).isTrue();
+        assertThat(FeedSources.failed("x", new LibrusException.CaptchaRequired("captcha"), Duration.ZERO, DAY)
+                .temporary()).isTrue();
     }
 
     @Test

@@ -17,8 +17,11 @@ import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
@@ -42,13 +45,18 @@ public class FeedService {
     private final CalendarFeedRepository feeds;
     private final ChildService childService;
     private final AppContext context;
+    private final Duration leaveOutAfter;
     private final Map<String, String> lastGood = new ConcurrentHashMap<>();
+    /** When each child's agenda started failing without a success since. */
+    private final Map<String, Instant> failingSince = new ConcurrentHashMap<>();
 
     @Inject
-    public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context) {
+    public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context,
+                       @ConfigProperty(name = "feed.leave-out-after", defaultValue = "PT24H") Duration leaveOutAfter) {
         this.feeds = feeds;
         this.childService = childService;
         this.context = context;
+        this.leaveOutAfter = leaveOutAfter;
     }
 
     /** First start: one feed with every child and every calendar type except daily lessons. */
@@ -142,11 +150,15 @@ public class FeedService {
     private Source source(String childId, String name) {
         LocalDate today = context.today();
         try {
-            return new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
+            Read read = new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
                     today.plusDays(DAYS_AHEAD)));
+            failingSince.remove(childId);
+            return read;
         } catch (LibrusException e) {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
-            return FeedSources.failed(childId, e);
+            Instant now = context.clock().instant();
+            Instant since = failingSince.computeIfAbsent(childId, id -> now);
+            return FeedSources.failed(childId, e, Duration.between(since, now), leaveOutAfter);
         }
     }
 

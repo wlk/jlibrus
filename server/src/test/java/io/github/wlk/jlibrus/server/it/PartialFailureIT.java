@@ -1,17 +1,20 @@
 package io.github.wlk.jlibrus.server.it;
 
+import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRun;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
+import io.github.wlk.jlibrus.server.persistence.CalendarFeedRepository;
 import io.github.wlk.jlibrus.server.persistence.DispatchRepository;
 import io.github.wlk.jlibrus.server.persistence.Jdbc;
 import io.github.wlk.jlibrus.server.persistence.SettingRepository;
 import io.github.wlk.jlibrus.server.persistence.SubscriptionRepository;
 import io.github.wlk.jlibrus.server.persistence.TimelineRepository;
 import io.github.wlk.jlibrus.server.service.ChildService;
+import io.github.wlk.jlibrus.server.service.FeedService;
 import io.github.wlk.jlibrus.server.service.SummaryService;
 import io.github.wlk.jlibrus.server.service.SyncService;
 import io.quarkus.mailer.Mail;
@@ -22,9 +25,14 @@ import io.quarkus.test.junit.TestProfile;
 import io.restassured.RestAssured;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +105,9 @@ class PartialFailureIT {
     @Inject
     Jdbc jdbc;
 
+    @Inject
+    CalendarFeedRepository feedRepository;
+
     private String cookie;
 
     @BeforeEach
@@ -114,12 +125,46 @@ class PartialFailureIT {
     }
 
     @Test
-    void calendarOfAllChildrenStaysCurrentWhileOneAccountIsBroken() {
-        String path = Session.as(cookie).get("/api/feeds").then().statusCode(200).extract().path("[0].path");
+    void childIsLeftOutOfFeedsOnlyOnceItsRejectedLoginPersisted() {
+        MovableClock clock = new MovableClock(Instant.now());
+        FeedService feeds = new FeedService(feedRepository, childService,
+                new AppContext(clock, context.zone(), context.locale(), context.scale()), Duration.ofHours(24));
+        String token = feedRepository.findAll().stream().filter(feed -> feed.childIds().isEmpty()).findFirst()
+                .orElseThrow().token();
 
-        RestAssured.get(path).then().statusCode(200)
-                .body(containsString("BEGIN:VEVENT"))
-                .body(not(containsString("Zosia:")));
+        assertThatThrownBy(() -> feeds.render(token)).isInstanceOf(LibrusException.ServiceUnavailable.class);
+
+        clock.advance(Duration.ofHours(25));
+        assertThat(feeds.render(token)).get(InstanceOfAssertFactories.STRING)
+                .contains("BEGIN:VEVENT").doesNotContain("Zosia:");
+    }
+
+    /** A clock the test moves by hand. */
+    static final class MovableClock extends Clock {
+        private volatile Instant now;
+
+        MovableClock(Instant start) {
+            now = start;
+        }
+
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     @Test
