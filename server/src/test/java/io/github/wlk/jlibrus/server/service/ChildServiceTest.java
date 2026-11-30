@@ -2,6 +2,7 @@ package io.github.wlk.jlibrus.server.service;
 
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
+import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.github.wlk.jlibrus.server.librus.LibrusSettings;
@@ -39,8 +40,8 @@ class ChildServiceTest {
                 new AppContext(Clock.systemUTC(), ZoneId.of("Europe/Warsaw"), Locale.ROOT, null));
 
         assertThat(service.list()).containsExactly(
-                new ChildService.ChildView("1111111u", "Ala", null, null),
-                new ChildService.ChildView("2222222u", "2222222u", null, null));
+                new ChildView("1111111u", "Ala", null, null),
+                new ChildView("2222222u", "2222222u", null, null));
     }
 
     /** Settings of accounts that are never contacted. */

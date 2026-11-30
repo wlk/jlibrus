@@ -8,8 +8,8 @@ import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
-import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
+import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.domain.view.GradeViews;
 import io.github.wlk.jlibrus.server.domain.view.RecordViews;
 import io.github.wlk.jlibrus.server.librus.Children;
@@ -35,10 +35,6 @@ public class ChildService {
     /** Timetable weeks are fetched only near today to bound Librus calls. */
     private static final int TIMETABLE_DAYS_BACK = 7;
     private static final int TIMETABLE_DAYS_AHEAD = 21;
-
-    /** A child as shown in the child switcher; class and school are null while its Librus account fails. */
-    public record ChildView(String id, String name, String className, String school) {
-    }
 
     /** The home screen of one child. */
     public record Dashboard(ChildView child, LocalDate today, LocalDate lessonsDay, List<RecordViews.LessonView> lessons,
@@ -82,13 +78,11 @@ public class ChildService {
         } catch (RuntimeException e) {
             LOG.errorf(e, "Cannot build details of %s", id);
         }
-        return new ChildView(id, children.label(id).orElse(id), null, null);
+        return ChildView.unreadable(id, children.label(id));
     }
 
     public ChildView child(String id) {
-        Directory directory = data.directory(id);
-        String name = children.label(id).orElse(directory.me().studentName());
-        return new ChildView(id, name, directory.schoolClass().name(), directory.school().name());
+        return ChildView.of(id, children.label(id), data.directory(id));
     }
 
     public Dashboard dashboard(String id) {
