@@ -3,7 +3,7 @@ quarkus = "4.0.0"
 # Security pins for transitive dependencies that plugins or the Quarkus platform hold back (see docs/ub-log.md).
 jacksonPatched = "2.23.0"
 guavaPatched = "33.8.0-jre"
-plexusUtilsPatched = "4.0.3"
+plexusUtilsPatched = "4.2.0"
 orgJsonPatched = "20260814"
 jackson = "2.23.0"
 junit = "6.1.3"
