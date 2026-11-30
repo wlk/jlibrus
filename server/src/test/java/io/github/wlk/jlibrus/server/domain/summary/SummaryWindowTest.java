@@ -113,4 +113,16 @@ class SummaryWindowTest {
                 .isEqualTo(NOW.minusDays(80).toInstant());
         assertThat(monthly.continuingFrom(NOW.minusDays(100).toInstant())).isEqualTo(monthly);
     }
+
+    @Test
+    void startingAtSetsTheStartAsGivenEvenBeyondTheCatchUpLimit() {
+        SummaryWindow daily = SummaryWindow.of(Frequency.DAILY, NOW);
+        Instant longAgo = NOW.minusDays(10).toInstant();
+
+        SummaryWindow window = daily.startingAt(longAgo);
+
+        assertThat(window).isEqualTo(new SummaryWindow(longAgo, daily.newUntil(), daily.upcomingFrom(),
+                daily.upcomingTo(), daily.periodKey()));
+        assertThat(daily.continuingFrom(longAgo).newSince()).isNotEqualTo(longAgo);
+    }
 }

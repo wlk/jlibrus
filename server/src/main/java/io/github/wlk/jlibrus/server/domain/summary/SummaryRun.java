@@ -95,9 +95,12 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
         return attempt >= MAX_ATTEMPTS;
     }
 
-    /** The window of every attempt, independent of where later runs moved the recorded end. */
+    /**
+     * The window of this attempt: up to {@code at}, "new" from {@code since}. The catch-up limit was applied once
+     * when the run started; it is not applied again, so moving a postponed run never shortens its catch-up.
+     */
     public SummaryWindow window(ZoneId zone) {
-        return SummaryWindow.of(frequency, at.atZone(zone)).continuingFrom(since);
+        return SummaryWindow.of(frequency, at.atZone(zone)).startingAt(since);
     }
 
     /** Incomplete Librus data postpones the run, except on its last attempt, which sends what it has. */

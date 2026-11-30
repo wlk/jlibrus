@@ -129,6 +129,18 @@ class SummaryRunTest {
     }
 
     @Test
+    void movedRunKeepsTheWholeCatchUpOfItsFirstAttempt() {
+        Instant fridayEvening = AT.minus(3, ChronoUnit.DAYS);
+        SummaryRun postponed = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, fridayEvening);
+
+        SummaryRun retry = postponed.retriedAt(AT.plus(30, ChronoUnit.MINUTES), ZONE);
+
+        assertThat(postponed.since()).isEqualTo(fridayEvening);
+        assertThat(retry.window(ZONE).newSince()).isEqualTo(fridayEvening);
+        assertThat(retry.window(ZONE).newUntil()).isEqualTo(AT.plus(30, ChronoUnit.MINUTES));
+    }
+
+    @Test
     void runThatDeliveredKeepsItsWindowOnRetry() {
         SummaryRun delivered = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null).delivering();
 

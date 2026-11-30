@@ -49,6 +49,11 @@ public record SummaryWindow(Instant newSince, Instant newUntil, LocalDate upcomi
 
     static final int MAX_CATCH_UP_PERIODS = 3;
 
+    /** The same window with "new" starting exactly at {@code since}, which a caller already limited. */
+    public SummaryWindow startingAt(Instant since) {
+        return new SummaryWindow(since, newUntil, upcomingFrom, upcomingTo, periodKey);
+    }
+
     /** Where "new" ends once this window was sent: its own end, or a later end already recorded. */
     public Instant advance(Instant recordedUntil) {
         return recordedUntil != null && recordedUntil.isAfter(newUntil) ? recordedUntil : newUntil;
