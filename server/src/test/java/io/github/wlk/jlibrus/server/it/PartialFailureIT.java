@@ -579,11 +579,55 @@ class PartialFailureIT {
     }
 
     @Test
+    void failedWriteOfTheEndOfTheRunIsReportedEvenWhenTheClaimCannotBeGivenBack() {
+        SummaryService service = new SummaryService(subscriptionRepository, new DispatchRepository(jdbc) {
+            @Override
+            public void release(String subscriptionId, Frequency frequency, String periodKey) {
+                throw new IllegalStateException("database refused the delete");
+            }
+        }, timeline, new SettingRepository(jdbc) {
+            @Override
+            public void put(String key, String value) {
+                if (key.endsWith(".until")) {
+                    throw new IllegalStateException("database refused the write");
+                }
+                super.put(key, value);
+            }
+        }, childService, sync, mailer, context);
+        subscribe("release-refused@example.pl", "weekly");
+        Instant at = Instant.now().truncatedTo(ChronoUnit.MINUTES);
+        String period = SummaryRun.scheduled(Frequency.WEEKLY, at, context.zone(), null).window(context.zone())
+                .periodKey();
+        try {
+            assertThatThrownBy(() -> service.sendDue(Frequency.WEEKLY, at, false))
+                    .hasMessage("database refused the write")
+                    .satisfies(e -> assertThat(e.getSuppressed()).singleElement()
+                            .satisfies(s -> assertThat(s).hasMessage("database refused the delete")));
+        } finally {
+            subscriptionRepository.findWanting(Frequency.WEEKLY)
+                    .forEach(s -> dispatches.release(s.id(), Frequency.WEEKLY, period));
+            settings.remove("summary.weekly.run");
+            subscriptionRepository.findAll().stream()
+                    .filter(s -> "release-refused@example.pl".equals(s.email().value()))
+                    .forEach(s -> subscriptionRepository.delete(s.id()));
+        }
+    }
+
+    @Test
     void syncThatCannotRunCountsAsAnAttemptWithIncompleteData() {
+        syncThatThrowsCountsAsAnAttempt(new LibrusException.ServiceUnavailable("Another sync is still running"));
+    }
+
+    @Test
+    void brokenSyncCountsAsAnAttemptTooSoItsRunStillEnds() {
+        syncThatThrowsCountsAsAnAttempt(new IllegalStateException("sync is broken"));
+    }
+
+    private void syncThatThrowsCountsAsAnAttempt(RuntimeException failure) {
         SyncService busy = new SyncService(children, data, childService, timeline, context, rejections) {
             @Override
             public List<Result> syncAll() {
-                throw new LibrusException.ServiceUnavailable("Another sync is still running");
+                throw failure;
             }
         };
         SummaryService service = new SummaryService(subscriptionRepository, dispatches, timeline, settings,

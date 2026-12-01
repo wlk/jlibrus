@@ -134,12 +134,18 @@ public class SummaryService {
         });
     }
 
-    /** Syncs; a sync that could not run at all (another one is running) leaves the data incomplete as well. */
+    /**
+     * Syncs; a sync that could not run at all leaves the data incomplete as well, so the attempt is counted and the
+     * run still ends. Another sync running is expected; anything else is a fault and is logged with its stack trace.
+     */
     private boolean syncDegraded() {
         try {
             return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
-        } catch (RuntimeException e) {
+        } catch (LibrusException e) {
             LOG.warnf("Sync for summaries could not run: %s", e.getMessage());
+            return true;
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Sync for summaries failed unexpectedly; summaries are postponed");
             return true;
         }
     }
@@ -256,8 +262,19 @@ public class SummaryService {
         try {
             advanceUntil(frequency, window);
         } catch (RuntimeException e) {
-            dispatches.release(claimed.id(), frequency, window.periodKey());
+            releaseAfter(e, claimed, frequency, window);
             throw e;
+        }
+    }
+
+    /** A release that fails as well (same database) must not replace the error that caused it. */
+    private void releaseAfter(RuntimeException cause, Subscription claimed, Frequency frequency, SummaryWindow window) {
+        try {
+            dispatches.release(claimed.id(), frequency, window.periodKey());
+        } catch (RuntimeException releaseFailure) {
+            LOG.errorf(releaseFailure, "Claim of subscription %s for %s could not be given back; it misses this period",
+                    claimed.id(), window.periodKey());
+            cause.addSuppressed(releaseFailure);
         }
     }
 
