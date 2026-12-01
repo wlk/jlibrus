@@ -1,5 +1,5 @@
 [versions]
-quarkus = "4.0.0"
+quarkus = "4.0.1"
 # Security pins for transitive dependencies that plugins or the Quarkus platform hold back (see docs/ub-log.md).
 jacksonPatched = "2.23.0"
 guavaPatched = "33.8.0-jre"
@@ -15,7 +15,7 @@ sqlite = "3.54.1.0"
 testcontainers = "2.0.5"
 jacoco = "0.8.14"
 checkstyle = "14.4.0"
-pmd = "7.29.0"
+pmd = "7.30.0"
 spotbugs = "4.10.5"
 spotbugsPlugin = "6.5.13"
 findsecbugs = "1.14.0"
