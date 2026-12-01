@@ -60,8 +60,8 @@ async function renderMessage(container, mailbox, id) {
         : null));
 }
 
-// A reply is built from the message it answers, read from the current child's inbox (the server caches it), so it
-// can only address that message's sender - whichever message view rendered last.
+// A reply is built from the message it answers, opened again from the current child's inbox, so it can only address
+// that message's sender. Opening it is one more Librus request.
 async function renderCompose(container, replyToId) {
   const reply = replyToId ? await api.get(childPath(`/messages/inbox/${encodeURIComponent(replyToId)}`)) : null;
   const recipients = reply ? [] : await api.get(childPath('/messages/recipients'));
