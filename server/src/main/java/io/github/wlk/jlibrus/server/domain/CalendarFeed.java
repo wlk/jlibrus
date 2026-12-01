@@ -28,6 +28,11 @@ public record CalendarFeed(String id, String name, String token, Set<String> chi
         types = Set.copyOf(types);
     }
 
+    /** Whether a calendar drawn for {@code other} is also this feed's calendar: same name, children and types. */
+    public boolean drawsLike(CalendarFeed other) {
+        return name.equals(other.name) && childIds.equals(other.childIds) && types.equals(other.types);
+    }
+
     public CalendarFeed withToken(String newToken) {
         return new CalendarFeed(id, name, newToken, childIds, types, createdAt);
     }

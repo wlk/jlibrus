@@ -5,7 +5,6 @@ import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.SecretTokens;
-import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Failed;
@@ -47,7 +46,11 @@ public class FeedService {
     private final AppContext context;
     private final LoginRejections rejections;
     private final Duration leaveOutAfter;
-    private final Map<String, String> lastGood = new ConcurrentHashMap<>();
+    private final Map<String, Drawn> lastGood = new ConcurrentHashMap<>();
+
+    /** A calendar and the feed it was drawn for; it stands in only for a feed that still draws the same. */
+    private record Drawn(CalendarFeed feed, String ics) {
+    }
 
     @Inject
     public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context,
@@ -83,7 +86,6 @@ public class FeedService {
 
     public CalendarFeed update(String id, String name, Set<String> childIds, Set<EntryType> types) {
         CalendarFeed current = get(id);
-        lastGood.remove(id);
         return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(types), current.createdAt()));
     }
 
@@ -118,10 +120,11 @@ public class FeedService {
     private String renderOrLastGood(CalendarFeed feed) {
         try {
             String ics = render(feed);
-            lastGood.put(feed.id(), ics);
+            lastGood.put(feed.id(), new Drawn(feed, ics));
             return ics;
         } catch (LibrusException e) {
-            String previous = lastGood.get(feed.id());
+            String previous = Optional.ofNullable(lastGood.get(feed.id()))
+                    .filter(drawn -> feed.drawsLike(drawn.feed())).map(Drawn::ics).orElse(null);
             if (previous == null) {
                 // the feed URL is public (token only): details stay in the log, never in the answer
                 LOG.warnf("Feed %s unavailable: %s", feed.id(), e.getMessage());
@@ -134,10 +137,7 @@ public class FeedService {
 
     /** Draws the feed from the children {@link FeedSources#usable} allows; otherwise fails like Librus did. */
     private String render(CalendarFeed feed) {
-        List<Source> sources = childService.names().entrySet().stream()
-                .filter(child -> feed.includesChild(child.getKey()))
-                .map(child -> source(child.getKey(), child.getValue()))
-                .toList();
+        List<Source> sources = childService.ids().stream().filter(feed::includesChild).map(this::source).toList();
         List<Read> usable = FeedSources.usable(sources)
                 .orElseThrow(() -> new LibrusException.ServiceUnavailable("children failing: " + failing(sources)));
         boolean several = sources.size() > 1;
@@ -148,18 +148,31 @@ public class FeedService {
         return new ICalendarWriter(context.zone(), context.clock()::instant).write(feed.name(), items);
     }
 
-    private Source source(String childId, String name) {
+    /**
+     * One included child's name and agenda. The name is read with the agenda: a child whose name cannot be read
+     * fails like one whose agenda cannot, so a public feed never shows a child by its login.
+     */
+    private Source source(String childId) {
         LocalDate today = context.today();
         try {
-            return new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
-                    today.plusDays(DAYS_AHEAD)));
+            return new Read(childId, childService.child(childId).name(), childService.agenda(childId,
+                    today.minusDays(DAYS_BACK), today.plusDays(DAYS_AHEAD)));
         } catch (LibrusException e) {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
-            Duration rejectedFor = rejections.of(childId).map(RejectedLogin::length).orElse(Duration.ZERO);
-            return FeedSources.failed(childId, e, rejectedFor, leaveOutAfter);
+            return FeedSources.failed(childId, e, rejectedFor(childId), leaveOutAfter);
         } catch (RuntimeException e) {
             LOG.errorf(e, "Calendar feeds cannot read %s: unexpected error", childId);
             return FeedSources.unexpected(childId, e);
+        }
+    }
+
+    /** How long syncs have seen the login rejected; unknown counts as not at all, which keeps the child in. */
+    private Duration rejectedFor(String childId) {
+        try {
+            return rejections.rejectedFor(childId, context.clock().instant());
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Cannot read whether the login of %s was rejected", childId);
+            return Duration.ZERO;
         }
     }
 

@@ -35,6 +35,11 @@ public class LoginRejections {
         return settings.get(key(childId)).flatMap(RejectedLogin::decode);
     }
 
+    /** How long syncs have seen the child's login rejected, as of {@code now} (see {@link RejectedLogin#lengthAsOf}). */
+    public Duration rejectedFor(String childId, Instant now) {
+        return of(childId).map(run -> run.lengthAsOf(now, maxGap)).orElse(Duration.ZERO);
+    }
+
     /** Records a sync of the child at {@code now} that found its login {@code rejected} or not. */
     void record(String childId, boolean rejected, Instant now) {
         RejectedLogin.after(of(childId), rejected, now, maxGap).ifPresentOrElse(

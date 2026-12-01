@@ -41,14 +41,26 @@ public record RejectedLogin(Instant since, Instant last) {
         if (!rejected) {
             return Optional.empty();
         }
-        RejectedLogin continued = run.filter(r -> !now.isBefore(r.last) && !now.isAfter(r.last.plus(maxGap)))
-                .orElse(new RejectedLogin(now, now));
+        RejectedLogin continued = run.filter(r -> r.isCurrentAt(now, maxGap)).orElse(new RejectedLogin(now, now));
         return Optional.of(new RejectedLogin(continued.since, now));
     }
 
     /** How long the login has been seen rejected. */
     public Duration length() {
         return Duration.between(since, last);
+    }
+
+    /**
+     * How long the login has been seen rejected, as far as that still says something at {@code now}: nothing once
+     * syncs stopped seeing it for longer than {@code maxGap} (the server was down, or sync fails for another
+     * reason), or when {@code now} is before the last sync.
+     */
+    public Duration lengthAsOf(Instant now, Duration maxGap) {
+        return isCurrentAt(now, maxGap) ? length() : Duration.ZERO;
+    }
+
+    private boolean isCurrentAt(Instant now, Duration maxGap) {
+        return !now.isBefore(last) && !now.isAfter(last.plus(maxGap));
     }
 
     /** The stored form: {@code <since> <last>}. */

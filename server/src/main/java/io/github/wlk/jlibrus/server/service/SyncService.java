@@ -121,7 +121,12 @@ public class SyncService {
     /** Syncs one child and records whether its login was rejected, which decides whether feeds leave it out. */
     Result syncChild(String childId) {
         Result result = read(childId);
-        rejections.record(childId, result.loginRejected(), context.clock().instant());
+        try {
+            rejections.record(childId, result.loginRejected(), context.clock().instant());
+        } catch (RuntimeException e) {
+            // the sync itself is done; a record that cannot be kept must not stop the children after this one
+            LOG.errorf(e, "Cannot record whether the login of %s was rejected", childId);
+        }
         return result;
     }
 

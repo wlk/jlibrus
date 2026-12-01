@@ -49,6 +49,17 @@ class RecordInvariantsTest {
     }
 
     @Test
+    void feedDrawsLikeAnotherWithTheSameNameChildrenAndTypes() {
+        CalendarFeed feed = feed("A", TOKEN, Set.of("a"));
+
+        assertThat(feed.drawsLike(feed.withToken(SecretTokens.newToken()))).as("the token is not drawn").isTrue();
+        assertThat(feed.drawsLike(feed("B", TOKEN, Set.of("a")))).isFalse();
+        assertThat(feed.drawsLike(feed("A", TOKEN, Set.of("b")))).isFalse();
+        assertThat(feed.drawsLike(new CalendarFeed("id", "A", TOKEN, Set.of("a"), Set.of(EntryType.HOMEWORK), T0)))
+                .isFalse();
+    }
+
+    @Test
     void subscriptionNeedsFrequencyAndType() {
         EmailAddress email = EmailAddress.parse("a@example.pl");
         assertThatThrownBy(() -> new Subscription("s", email, Set.of(), Set.of(EntryType.GRADE), Set.of(), true, T0))

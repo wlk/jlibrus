@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Behaviour every supported database must satisfy; run once per engine by subclasses. */
 abstract class RepositoryContract {
@@ -127,6 +128,17 @@ abstract class RepositoryContract {
         timeline.insertNew(List.of(full, sparse));
 
         assertThat(timeline.findRecent("kid", 10)).containsExactlyInAnyOrder(full, sparse);
+    }
+
+    @Test
+    void settingKeyLongerThanTheColumnIsRefusedOnEveryDatabase() {
+        SettingRepository settings = new SettingRepository(jdbc());
+        String longest = "k".repeat(SettingRepository.MAX_KEY_LENGTH);
+
+        settings.put(longest, "1");
+        assertThat(settings.get(longest)).contains("1");
+        assertThatThrownBy(() -> settings.put(longest + "k", "1")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("65");
     }
 
     @Test

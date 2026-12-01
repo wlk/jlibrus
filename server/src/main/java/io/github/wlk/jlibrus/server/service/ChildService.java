@@ -63,6 +63,11 @@ public class ChildService {
         return children.ids().stream().map(this::childOrFallback).toList();
     }
 
+    /** Every configured child, in configuration order. */
+    public List<String> ids() {
+        return children.ids();
+    }
+
     /** Child id to display name, in configuration order, with the same fallback as {@link #list()}. */
     public Map<String, String> names() {
         Map<String, String> names = new LinkedHashMap<>();

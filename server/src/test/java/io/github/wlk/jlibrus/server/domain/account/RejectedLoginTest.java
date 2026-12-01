@@ -61,6 +61,16 @@ class RejectedLoginTest {
     }
 
     @Test
+    void runCountsOnlyWhileSyncsKeepSeeingIt() {
+        RejectedLogin run = new RejectedLogin(T0, T0.plus(Duration.ofHours(30)));
+
+        assertThat(run.lengthAsOf(run.last(), MAX_GAP)).isEqualTo(Duration.ofHours(30));
+        assertThat(run.lengthAsOf(run.last().plus(MAX_GAP), MAX_GAP)).isEqualTo(Duration.ofHours(30));
+        assertThat(run.lengthAsOf(run.last().plus(MAX_GAP).plusSeconds(1), MAX_GAP)).as("syncs stopped").isZero();
+        assertThat(run.lengthAsOf(run.last().minusSeconds(1), MAX_GAP)).as("clock set back").isZero();
+    }
+
+    @Test
     void syncDatedBeforeTheRunsLastStartsANewRun() {
         RejectedLogin run = new RejectedLogin(T0, T0.plus(Duration.ofHours(2)));
         Instant clockSetBack = run.last().minusSeconds(1);
