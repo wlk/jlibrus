@@ -49,13 +49,18 @@ configurations.configureEach {
     }
 }
 
+// @QuarkusTest classes are loaded by Quarkus; quarkus-jacoco records them in its own file (its default path).
+val quarkusCoverage = layout.buildDirectory.file("jacoco-quarkus.exec")
+
 tasks.withType<Test>().configureEach {
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
+    // Declared so the build cache stores and restores it: a cached test run without it reports ~63% coverage.
+    outputs.file(quarkusCoverage).withPropertyName("quarkusCoverage")
 }
 
-// @QuarkusTest classes are loaded by Quarkus; quarkus-jacoco records them in its own file, merged here.
+// Both coverage files are merged here.
 tasks.withType<JacocoReportBase>().configureEach {
-    executionData.setFrom(fileTree(layout.buildDirectory) { include("jacoco/test.exec", "jacoco-quarkus.exec") })
+    executionData.setFrom(layout.buildDirectory.file("jacoco/test.exec"), quarkusCoverage)
 }
 
 // Everything testable without booting Quarkus is mutation-tested: domain rules, JDBC repositories (on SQLite),
