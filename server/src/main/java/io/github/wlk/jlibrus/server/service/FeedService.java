@@ -5,7 +5,12 @@ import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.SecretTokens;
+import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
+import io.github.wlk.jlibrus.server.domain.agenda.FeedSources;
+import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Failed;
+import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Read;
+import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Source;
 import io.github.wlk.jlibrus.server.domain.ical.CalendarItem;
 import io.github.wlk.jlibrus.server.domain.ical.ICalendarWriter;
 import io.github.wlk.jlibrus.server.persistence.CalendarFeedRepository;
@@ -13,10 +18,11 @@ import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
+import java.time.Duration;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /** iCalendar feeds: CRUD, token rotation and rendering for the public, token-protected URL. */
 @ApplicationScoped
@@ -32,17 +39,25 @@ public class FeedService {
     private static final Logger LOG = Logger.getLogger(FeedService.class);
     static final int DAYS_BACK = 30;
     static final int DAYS_AHEAD = 180;
+    /** The only failure text a public (token-only) feed request ever sees. */
+    static final String UNAVAILABLE = "Calendar temporarily unavailable";
 
     private final CalendarFeedRepository feeds;
     private final ChildService childService;
     private final AppContext context;
+    private final LoginRejections rejections;
+    private final Duration leaveOutAfter;
     private final Map<String, String> lastGood = new ConcurrentHashMap<>();
 
     @Inject
-    public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context) {
+    public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context,
+                       LoginRejections rejections,
+                       @ConfigProperty(name = "feed.leave-out-after", defaultValue = "PT24H") Duration leaveOutAfter) {
         this.feeds = feeds;
         this.childService = childService;
         this.context = context;
+        this.rejections = rejections;
+        this.leaveOutAfter = leaveOutAfter;
     }
 
     /** First start: one feed with every child and every calendar type except daily lessons. */
@@ -108,26 +123,50 @@ public class FeedService {
         } catch (LibrusException e) {
             String previous = lastGood.get(feed.id());
             if (previous == null) {
-                throw new LibrusException.ServiceUnavailable("Calendar temporarily unavailable: " + e.getMessage(), e);
+                // the feed URL is public (token only): details stay in the log, never in the answer
+                LOG.warnf("Feed %s unavailable: %s", feed.id(), e.getMessage());
+                throw new LibrusException.ServiceUnavailable(UNAVAILABLE, e);
             }
             LOG.warnf("Feed %s served from last good copy: %s", feed.id(), e.getMessage());
             return previous;
         }
     }
 
+    /** Draws the feed from the children {@link FeedSources#usable} allows; otherwise fails like Librus did. */
     private String render(CalendarFeed feed) {
-        LocalDate today = context.today();
-        Map<String, String> names = childService.names();
-        boolean several = names.keySet().stream().filter(feed::includesChild).count() > 1;
-        List<CalendarItem> items = new ArrayList<>();
-        names.forEach((childId, name) -> {
-            if (feed.includesChild(childId)) {
-                childService.agenda(childId, today.minusDays(DAYS_BACK), today.plusDays(DAYS_AHEAD)).stream()
+        List<Source> sources = childService.names().entrySet().stream()
+                .filter(child -> feed.includesChild(child.getKey()))
+                .map(child -> source(child.getKey(), child.getValue()))
+                .toList();
+        List<Read> usable = FeedSources.usable(sources)
+                .orElseThrow(() -> new LibrusException.ServiceUnavailable("children failing: " + failing(sources)));
+        boolean several = sources.size() > 1;
+        List<CalendarItem> items = usable.stream().flatMap(read -> read.items().stream()
                         .filter(i -> feed.types().contains(i.type()))
-                        .map(i -> toCalendarItem(i, several ? name : null)).forEach(items::add);
-            }
-        });
+                        .map(i -> toCalendarItem(i, several ? read.name() : null)))
+                .toList();
         return new ICalendarWriter(context.zone(), context.clock()::instant).write(feed.name(), items);
+    }
+
+    private Source source(String childId, String name) {
+        LocalDate today = context.today();
+        try {
+            return new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
+                    today.plusDays(DAYS_AHEAD)));
+        } catch (LibrusException e) {
+            LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
+            Duration rejectedFor = rejections.of(childId).map(RejectedLogin::length).orElse(Duration.ZERO);
+            return FeedSources.failed(childId, e, rejectedFor, leaveOutAfter);
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Calendar feeds cannot read %s: unexpected error", childId);
+            return FeedSources.unexpected(childId, e);
+        }
+    }
+
+    /** Which children failed, for the server log only (see {@link #renderOrLastGood}). */
+    private static String failing(List<Source> sources) {
+        return sources.stream().filter(Failed.class::isInstance).map(Failed.class::cast)
+                .map(failed -> failed.childId() + " (" + failed.reason() + ")").collect(Collectors.joining(", "));
     }
 
     static CalendarItem toCalendarItem(AgendaItem item, String childName) {
