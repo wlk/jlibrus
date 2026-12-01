@@ -30,12 +30,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Builds and mails daily/weekly/monthly summaries.
  * <ul>
  *   <li>Each (subscription, frequency, period) is claimed in the database before sending, so a repeated tick or a
- *   restart never mails twice; a failed send releases the claim.</li>
+ *   restart does not mail twice. A failed send releases the claim, so a send that fails after the mail server
+ *   accepted the message is mailed again by the retry.</li>
  *   <li>A run is stored before it sends anything, and a run that is not finished is attempted again every
  *   {@code summary.retry-interval} (see {@link SummaryRun}), also after a restart: while Librus data is incomplete
  *   it sends nothing and each retry moves it to the retry instant within its period, so it includes what the
@@ -205,17 +207,22 @@ public class SummaryService {
     }
 
     private Optional<SummaryRun> pending(Frequency frequency) {
-        Optional<String> stored = settings.get(runKey(frequency));
-        Optional<SummaryRun> run = stored.flatMap(value -> SummaryRun.decode(frequency, value));
-        if (stored.isPresent() && run.isEmpty()) {
-            LOG.warnf("Dropping unreadable stored %s summary run: %s", frequency, stored.get());
-            settings.remove(runKey(frequency));
-        }
-        return run;
+        return readable(runKey(frequency), value -> SummaryRun.decode(frequency, value));
     }
 
     private Optional<Instant> until(Frequency frequency) {
-        return settings.get(untilKey(frequency)).map(Instant::parse);
+        return readable(untilKey(frequency), SummaryRun::decodeInstant);
+    }
+
+    /** A stored value that cannot be read is dropped and reads as absent, so it cannot stop a frequency for good. */
+    private <T> Optional<T> readable(String key, Function<String, Optional<T>> decode) {
+        Optional<String> stored = settings.get(key);
+        Optional<T> value = stored.flatMap(decode);
+        if (stored.isPresent() && value.isEmpty()) {
+            LOG.warnf("Dropping unreadable stored setting %s: %s", key, stored.get());
+            settings.remove(key);
+        }
+        return value;
     }
 
     private Deliveries deliverDue(Frequency frequency, SummaryWindow window, Context data) {

@@ -336,6 +336,19 @@ class PartialFailureIT {
     }
 
     @Test
+    void unreadableEndOfThePreviousRunDoesNotStopTheSummaries() {
+        subscribe("unreadable-until@example.pl", "daily");
+        settings.put("summary.daily.until", "not an instant");
+        Instant firedAt = Instant.now().truncatedTo(ChronoUnit.MINUTES);
+        notice("After the unreadable end", firedAt.minus(1, ChronoUnit.HOURS));
+
+        summaries.sendDue(Frequency.DAILY, firedAt, false);
+
+        assertThat(mentions("unreadable-until@example.pl", "After the unreadable end")).isEqualTo(1);
+        assertThat(settings.get("summary.daily.until")).hasValue(firedAt.toString());
+    }
+
+    @Test
     void pendingRunSurvivesARestartAndStopsAfterItsLastAttempt() {
         subscribe("monthly-refused@example.pl", "monthly");
         notice("Monthly one", Instant.now().minus(1, ChronoUnit.HOURS));

@@ -141,4 +141,13 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
             return Optional.empty();
         }
     }
+
+    /** Reads a stored instant back; a value that is not one reads as none. */
+    public static Optional<Instant> decodeInstant(String stored) {
+        try {
+            return Optional.of(Instant.parse(stored.strip()));
+        } catch (DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
 }
