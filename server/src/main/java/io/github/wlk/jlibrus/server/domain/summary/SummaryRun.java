@@ -69,15 +69,17 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
 
     /**
      * The next attempt, made at {@code now}. A run that has not delivered to anyone (it was postponed while Librus
-     * data was incomplete) moves to exactly {@code now}, so it includes everything noticed before that instant,
-     * typically the entries the outage held back and a sync just found; a run that delivered keeps its window. A
+     * data was incomplete) moves to {@code now}, to the millisecond (the precision entries are stored with), so it
+     * includes everything noticed before that instant, typically the entries the outage held back and a sync just
+     * found; a run that delivered keeps its window. A
      * move that would change the period is not made.
      */
     public SummaryRun retriedAt(Instant now, ZoneId zone) {
-        if (delivered || !now.isAfter(at)) {
+        Instant instant = now.truncatedTo(ChronoUnit.MILLIS);
+        if (delivered || !instant.isAfter(at)) {
             return retried();
         }
-        SummaryRun moved = new SummaryRun(frequency, now, since, attempt + 1, false);
+        SummaryRun moved = new SummaryRun(frequency, instant, since, attempt + 1, false);
         return moved.window(zone).periodKey().equals(window(zone).periodKey()) ? moved : retried();
     }
 

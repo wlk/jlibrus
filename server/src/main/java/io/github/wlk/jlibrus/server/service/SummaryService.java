@@ -48,8 +48,9 @@ import java.util.function.Function;
  *   stops.</li>
  *   <li>"New" starts where the previous run of the same frequency ended. That end moves as soon as a run serves
  *   its first subscriber, so the next run never repeats its entries, even when it starts before a retry
- *   finished. A run that serves nobody (everyone was already served for its period) leaves the end where it
- *   was, so its entries go to the next run.</li>
+ *   finished. A run that serves nobody although subscribers want it (everyone was already served for its
+ *   period) leaves the end where it was, so its entries go to the next run; with no subscribers at all the end
+ *   moves, so a later subscriber is not sent what came before.</li>
  * </ul>
  */
 @ApplicationScoped
@@ -133,8 +134,14 @@ public class SummaryService {
         });
     }
 
+    /** Syncs; a sync that could not run at all (another one is running) leaves the data incomplete as well. */
     private boolean syncDegraded() {
-        return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
+        try {
+            return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
+        } catch (RuntimeException e) {
+            LOG.warnf("Sync for summaries could not run: %s", e.getMessage());
+            return true;
+        }
     }
 
     /** Sends the summary of {@code frequency} now, in a single attempt; returns how many were mailed. */
@@ -244,6 +251,16 @@ public class SummaryService {
         return value;
     }
 
+    /** Advances for the first claimed subscriber; if that fails the claim is given back, so a retry serves them. */
+    private void advanceOrRelease(Subscription claimed, Frequency frequency, SummaryWindow window) {
+        try {
+            advanceUntil(frequency, window);
+        } catch (RuntimeException e) {
+            dispatches.release(claimed.id(), frequency, window.periodKey());
+            throw e;
+        }
+    }
+
     /** Moves the end of "new" to the end of this window, once it is certain that someone is served with it. */
     private void advanceUntil(Frequency frequency, SummaryWindow window) {
         settings.put(untilKey(frequency), window.advance(until(frequency).orElse(null)).toString());
@@ -252,11 +269,16 @@ public class SummaryService {
     private Deliveries deliverDue(Frequency frequency, SummaryWindow window, Context data) {
         int sent = 0;
         int failed = 0;
-        boolean advanced = false;
-        for (Subscription subscription : subscriptions.findWanting(frequency)) {
+        List<Subscription> wanting = subscriptions.findWanting(frequency);
+        boolean advanced = wanting.isEmpty();
+        if (advanced) {
+            // nobody to serve: nothing is held back for anyone, so a later subscriber starts from here
+            advanceUntil(frequency, window);
+        }
+        for (Subscription subscription : wanting) {
             if (dispatches.claim(subscription.id(), frequency, window.periodKey(), context.clock().instant())) {
                 if (!advanced) {
-                    advanceUntil(frequency, window);
+                    advanceOrRelease(subscription, frequency, window);
                     advanced = true;
                 }
                 Delivery delivery = deliver(subscription, frequency, window, data);
