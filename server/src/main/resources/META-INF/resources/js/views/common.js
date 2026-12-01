@@ -69,9 +69,11 @@ export async function action(button, fn) {
   }
 }
 
-// A YYYY-MM-DD route parameter as that day at local noon (safe from DST shifts); now when absent or malformed.
+// A YYYY-MM-DD route parameter as that day at local noon (safe from DST shifts); now when absent, malformed or not
+// a day of the calendar (2026-13-45, 2026-02-30).
 export function dateParam(param) {
-  return param && ISO_DAY.test(param) ? new Date(param + 'T12:00:00') : new Date();
+  const day = param && ISO_DAY.test(param) ? new Date(param + 'T12:00:00') : null;
+  return day && isoDate(day) === param ? day : new Date();
 }
 
 // Map of key -> items with that key, keys in first-seen order, items in input order.
