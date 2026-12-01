@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -37,15 +38,18 @@ import java.util.function.Function;
  * <ul>
  *   <li>Each (subscription, frequency, period) is claimed in the database before sending, so a repeated tick or a
  *   restart does not mail twice. A failed send releases the claim, so a send that fails after the mail server
- *   accepted the message is mailed again by the retry.</li>
+ *   accepted the message is mailed again by the retry. A claim that is neither sent nor released (the server
+ *   stopped between the two, or the release itself failed) is not retried: that subscriber misses the period.</li>
  *   <li>A run is stored before it sends anything, and a run that is not finished is attempted again every
  *   {@code summary.retry-interval} (see {@link SummaryRun}), also after a restart: while Librus data is incomplete
  *   it sends nothing and each retry moves it to the retry instant within its period, so it includes what the
  *   outage held back; once it delivered, its window is fixed and only subscribers whose delivery failed are
  *   mailed, with the data the others got. After {@link SummaryRun#MAX_ATTEMPTS} it sends what it has and
  *   stops.</li>
- *   <li>"New" starts where the previous run of the same frequency ended. That end moves as soon as a run sends,
- *   so the next run never repeats its entries, even when it starts before a retry finished.</li>
+ *   <li>"New" starts where the previous run of the same frequency ended. That end moves as soon as a run serves
+ *   its first subscriber, so the next run never repeats its entries, even when it starts before a retry
+ *   finished. A run that serves nobody (everyone was already served for its period) leaves the end where it
+ *   was, so its entries go to the next run.</li>
  * </ul>
  */
 @ApplicationScoped
@@ -114,9 +118,23 @@ public class SummaryService {
         }
     }
 
+    /**
+     * A run that has not delivered syncs first and then moves to the instant after that sync, so its window
+     * holds what the sync just noticed (typically what an outage held back).
+     */
     private synchronized void retry(Frequency frequency) {
-        pending(frequency).map(run -> run.retriedAt(context.clock().instant(), context.zone()))
-                .ifPresent(this::attempt);
+        pending(frequency).ifPresent(run -> {
+            if (run.delivered()) {
+                attempt(run.retried(), this::syncDegraded);
+                return;
+            }
+            boolean degraded = syncDegraded();
+            attempt(run.retriedAt(context.clock().instant(), context.zone()), () -> degraded);
+        });
+    }
+
+    private boolean syncDegraded() {
+        return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
     }
 
     /** Sends the summary of {@code frequency} now, in a single attempt; returns how many were mailed. */
@@ -133,14 +151,14 @@ public class SummaryService {
         Instant until = until(frequency).orElse(null);
         return attempt(singleAttempt
                 ? SummaryRun.once(frequency, at, context.zone(), until)
-                : SummaryRun.scheduled(frequency, at, context.zone(), until));
+                : SummaryRun.scheduled(frequency, at, context.zone(), until), this::syncDegraded);
     }
 
     /** Stores the run, then attempts it; a last attempt that throws ends the run instead of leaving it stored. */
-    private int attempt(SummaryRun run) {
+    private int attempt(SummaryRun run, BooleanSupplier syncDegraded) {
         settings.put(runKey(run.frequency()), run.encode());
         try {
-            return attemptStored(run);
+            return attemptStored(run, syncDegraded);
         } catch (RuntimeException e) {
             if (run.afterError() == SummaryRun.Outcome.INCOMPLETE) {
                 LOG.errorf("%s summaries for %s: attempt %d failed (%s); giving up, this period is not mailed",
@@ -151,9 +169,9 @@ public class SummaryService {
         }
     }
 
-    private int attemptStored(SummaryRun run) {
+    private int attemptStored(SummaryRun run, BooleanSupplier syncDegraded) {
         SummaryWindow window = run.window(context.zone());
-        Context data = dataFor(run, window);
+        Context data = dataFor(run, window, syncDegraded);
         if (run.postponedBy(data.degraded())) {
             LOG.warnf("%s summaries for %s postponed: Librus data incomplete, will retry", run.frequency(),
                     window.periodKey());
@@ -161,7 +179,6 @@ public class SummaryService {
         }
         SummaryRun delivering = run.delivering();
         settings.put(runKey(run.frequency()), delivering.encode());
-        settings.put(untilKey(run.frequency()), window.advance(until(run.frequency()).orElse(null)).toString());
         Deliveries deliveries = deliverDue(run.frequency(), window, data);
         finish(delivering, window, data, deliveries);
         return deliveries.sent();
@@ -196,40 +213,52 @@ public class SummaryService {
     }
 
     /** A retry of a run that already sent reuses its data, so every subscriber gets the same summary. */
-    private Context dataFor(SummaryRun run, SummaryWindow window) {
+    private Context dataFor(SummaryRun run, SummaryWindow window, BooleanSupplier syncDegraded) {
         Gathered gathered = sentWith.get(run.frequency());
         if (gathered != null && gathered.run().isSameRunAs(run)) {
             return gathered.data();
         }
-        boolean syncDegraded = sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
+        boolean degraded = syncDegraded.getAsBoolean();
         Context data = gather(window);
-        return syncDegraded ? data.asDegraded() : data;
+        return degraded ? data.asDegraded() : data;
     }
 
     private Optional<SummaryRun> pending(Frequency frequency) {
-        return readable(runKey(frequency), value -> SummaryRun.decode(frequency, value));
+        return readable(runKey(frequency), value -> SummaryRun.decode(frequency, value),
+                "an unfinished run, if there was one, is not retried");
     }
 
     private Optional<Instant> until(Frequency frequency) {
-        return readable(untilKey(frequency), SummaryRun::decodeInstant);
+        return readable(untilKey(frequency), SummaryRun::decodeInstant,
+                "the next summary covers one period only, so entries noticed before it may never be mailed");
     }
 
     /** A stored value that cannot be read is dropped and reads as absent, so it cannot stop a frequency for good. */
-    private <T> Optional<T> readable(String key, Function<String, Optional<T>> decode) {
+    private <T> Optional<T> readable(String key, Function<String, Optional<T>> decode, String consequence) {
         Optional<String> stored = settings.get(key);
         Optional<T> value = stored.flatMap(decode);
         if (stored.isPresent() && value.isEmpty()) {
-            LOG.warnf("Dropping unreadable stored setting %s: %s", key, stored.get());
+            LOG.warnf("Dropping unreadable stored setting %s (%s): %s", key, consequence, stored.get());
             settings.remove(key);
         }
         return value;
     }
 
+    /** Moves the end of "new" to the end of this window, once it is certain that someone is served with it. */
+    private void advanceUntil(Frequency frequency, SummaryWindow window) {
+        settings.put(untilKey(frequency), window.advance(until(frequency).orElse(null)).toString());
+    }
+
     private Deliveries deliverDue(Frequency frequency, SummaryWindow window, Context data) {
         int sent = 0;
         int failed = 0;
+        boolean advanced = false;
         for (Subscription subscription : subscriptions.findWanting(frequency)) {
             if (dispatches.claim(subscription.id(), frequency, window.periodKey(), context.clock().instant())) {
+                if (!advanced) {
+                    advanceUntil(frequency, window);
+                    advanced = true;
+                }
                 Delivery delivery = deliver(subscription, frequency, window, data);
                 sent += delivery == Delivery.SENT ? 1 : 0;
                 failed += delivery == Delivery.FAILED ? 1 : 0;

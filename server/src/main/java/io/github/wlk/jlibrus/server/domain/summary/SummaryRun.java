@@ -69,15 +69,15 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
 
     /**
      * The next attempt, made at {@code now}. A run that has not delivered to anyone (it was postponed while Librus
-     * data was incomplete) moves to {@code now}, so it includes what was noticed meanwhile, typically the entries
-     * the outage held back; a run that delivered keeps its window. A move that would change the period is not made.
+     * data was incomplete) moves to exactly {@code now}, so it includes everything noticed before that instant,
+     * typically the entries the outage held back and a sync just found; a run that delivered keeps its window. A
+     * move that would change the period is not made.
      */
     public SummaryRun retriedAt(Instant now, ZoneId zone) {
-        Instant minute = now.truncatedTo(ChronoUnit.MINUTES);
-        if (delivered || !minute.isAfter(at)) {
+        if (delivered || !now.isAfter(at)) {
             return retried();
         }
-        SummaryRun moved = new SummaryRun(frequency, minute, since, attempt + 1, false);
+        SummaryRun moved = new SummaryRun(frequency, now, since, attempt + 1, false);
         return moved.window(zone).periodKey().equals(window(zone).periodKey()) ? moved : retried();
     }
 

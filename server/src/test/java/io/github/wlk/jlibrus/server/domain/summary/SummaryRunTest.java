@@ -118,14 +118,16 @@ class SummaryRunTest {
     void postponedRunMovesToTheRetryInstantWithinItsPeriod() {
         SummaryRun postponed = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, AT.minus(1, ChronoUnit.DAYS));
 
-        SummaryRun retry = postponed.retriedAt(AT.plus(30, ChronoUnit.MINUTES).plusSeconds(9), ZONE);
+        Instant retriedAt = AT.plus(30, ChronoUnit.MINUTES).plusSeconds(9);
 
-        assertThat(retry.at()).isEqualTo(AT.plus(30, ChronoUnit.MINUTES));
+        SummaryRun retry = postponed.retriedAt(retriedAt, ZONE);
+
+        assertThat(retry.at()).as("the exact instant, so what a sync just noticed is inside").isEqualTo(retriedAt);
         assertThat(retry.since()).isEqualTo(postponed.since());
         assertThat(retry.attempt()).isEqualTo(2);
         assertThat(retry.delivered()).isFalse();
         assertThat(retry.window(ZONE).periodKey()).isEqualTo(postponed.window(ZONE).periodKey());
-        assertThat(retry.window(ZONE).newUntil()).isEqualTo(AT.plus(30, ChronoUnit.MINUTES));
+        assertThat(retry.window(ZONE).newUntil()).isEqualTo(retriedAt);
     }
 
     @Test

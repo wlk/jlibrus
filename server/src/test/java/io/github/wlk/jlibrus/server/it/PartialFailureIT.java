@@ -9,6 +9,8 @@ import io.github.wlk.jlibrus.server.domain.SecretTokens;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRun;
+import io.github.wlk.jlibrus.server.domain.student.Directory;
+import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.github.wlk.jlibrus.server.persistence.CalendarFeedRepository;
@@ -42,8 +44,11 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -157,6 +162,92 @@ class PartialFailureIT {
                 new LoginRejections(settings, Duration.ofMinutes(15)), Duration.ofHours(24));
         assertThat(restarted.render(token)).get(InstanceOfAssertFactories.STRING)
                 .contains("BEGIN:VEVENT").doesNotContain("Zosia:");
+    }
+
+    @Test
+    void rejectionThatSyncsStoppedSeeingNoLongerLeavesTheChildOut() {
+        MovableClock clock = new MovableClock(Instant.now());
+        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale());
+        LoginRejections daily = new LoginRejections(settings, Duration.ofHours(25));
+        SyncService syncs = new SyncService(children, data, childService, timeline, moved, daily);
+        String token = feedRepository.findAll().stream().filter(feed -> feed.childIds().isEmpty()).findFirst()
+                .orElseThrow().token();
+        syncs.syncAll();
+        clock.advance(Duration.ofHours(25));
+        syncs.syncAll();
+
+        // the server was down for three days: nothing says the login is still rejected
+        clock.advance(Duration.ofDays(3));
+        FeedService restarted = new FeedService(feedRepository, childService, moved,
+                new LoginRejections(settings, Duration.ofMinutes(15)), Duration.ofHours(24));
+
+        assertThatThrownBy(() -> restarted.render(token)).isInstanceOf(LibrusException.ServiceUnavailable.class);
+    }
+
+    @Test
+    void failingRejectionStoreNeitherStopsTheOtherChildrenNorBreaksFeeds() {
+        LoginRejections broken = new LoginRejections(new SettingRepository(jdbc) {
+            @Override
+            public Optional<String> get(String key) {
+                throw new IllegalStateException("database refused the read");
+            }
+        }, Duration.ofMinutes(15));
+        String token = feedRepository.findAll().stream().filter(feed -> feed.childIds().isEmpty()).findFirst()
+                .orElseThrow().token();
+
+        assertThat(new SyncService(children, data, childService, timeline, context, broken).syncAll())
+                .extracting(SyncService.Result::childId).containsExactly("1234567u", "7654321u", "1111111u");
+        assertThatThrownBy(() -> new FeedService(feedRepository, childService, context, broken, Duration.ofHours(24))
+                .render(token)).isInstanceOf(LibrusException.ServiceUnavailable.class);
+    }
+
+    @Test
+    void childWhoseNameCannotBeReadIsNeverShownByItsLoginInAFeed() {
+        AtomicInteger directoryReads = new AtomicInteger();
+        ChildService flaky = new ChildService(children, new LibrusData(children, null) {
+            @Override
+            public Directory directory(String childId) {
+                if ("7654321u".equals(childId) && directoryReads.getAndIncrement() == 0) {
+                    throw new LibrusException.ServiceUnavailable("Librus is unavailable (HTTP 503)");
+                }
+                return data.directory(childId);
+            }
+
+            @Override
+            public StudentRecords records(String childId) {
+                return data.records(childId);
+            }
+
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                return data.timetable(childId, monday);
+            }
+        }, timeline, context);
+        CalendarFeed both = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Oboje bez nazw",
+                SecretTokens.newToken(), Set.of("1234567u", "7654321u"), Set.of(EntryType.EVENT), Instant.now()));
+        FeedService feeds = new FeedService(feedRepository, flaky, context, rejections, Duration.ofHours(24));
+
+        assertThatThrownBy(() -> feeds.render(both.token())).isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(feeds.render(both.token())).get(InstanceOfAssertFactories.STRING)
+                .contains("BEGIN:VEVENT").doesNotContain("7654321u:");
+    }
+
+    @Test
+    void lastGoodCalendarDrawnForAnotherSelectionIsNotServed() {
+        CalendarFeed feed = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Zmieniany",
+                SecretTokens.newToken(), Set.of("1234567u"), Set.of(EntryType.EVENT), Instant.now()));
+        FeedService feeds = new FeedService(feedRepository, childService, context, rejections, Duration.ofHours(24));
+        assertThat(feeds.render(feed.token())).isPresent();
+        // a render that started before the feed was saved again leaves its copy behind
+        feedRepository.save(new CalendarFeed(feed.id(), feed.name(), feed.token(), feed.childIds(),
+                Set.of(EntryType.HOMEWORK), feed.createdAt()));
+
+        librusOutage(true);
+        try {
+            assertThatThrownBy(() -> feeds.render(feed.token())).isInstanceOf(LibrusException.ServiceUnavailable.class);
+        } finally {
+            librusOutage(false);
+        }
     }
 
     /** A clock the test moves by hand. */
@@ -346,6 +437,51 @@ class PartialFailureIT {
 
         assertThat(mentions("unreadable-until@example.pl", "After the unreadable end")).isEqualTo(1);
         assertThat(settings.get("summary.daily.until")).hasValue(firedAt.toString());
+    }
+
+    @Test
+    void retryIncludesWhatItsOwnSyncNotices() {
+        subscribe("own-sync@example.pl", "daily");
+        settings.remove("summary.daily.until");
+        AtomicBoolean recovered = new AtomicBoolean();
+        SyncService noticing = new SyncService(children, data, childService, timeline, context, rejections) {
+            @Override
+            public List<Result> syncAll() {
+                if (recovered.get()) {
+                    notice("Noticed by the sync of the retry", Instant.now());
+                }
+                return super.syncAll();
+            }
+        };
+        SummaryService service = new SummaryService(subscriptionRepository, dispatches, timeline, settings,
+                childService, noticing, mailer, context);
+        Instant firedAt = Instant.now().truncatedTo(ChronoUnit.MINUTES).minus(1, ChronoUnit.MINUTES);
+        librusOutage(true);
+        try {
+            assertThat(service.sendDue(Frequency.DAILY, firedAt, false)).isZero();
+        } finally {
+            librusOutage(false);
+        }
+        recovered.set(true);
+
+        service.retryPending();
+
+        assertThat(mentions("own-sync@example.pl", "Noticed by the sync of the retry")).isEqualTo(1);
+    }
+
+    @Test
+    void runThatMailsNobodyLeavesItsEntriesToTheNextRun() {
+        subscribe("twice-a-day@example.pl", "daily");
+        settings.remove("summary.daily.until");
+        Instant morning = LocalDate.now(context.zone()).minusDays(10).atTime(10, 0).atZone(context.zone()).toInstant();
+        summaries.sendDue(Frequency.DAILY, morning, false);
+        notice("Between two runs of one day", morning.plus(1, ChronoUnit.HOURS));
+
+        // same day: every subscriber was already served for it, so nobody is mailed
+        summaries.sendDue(Frequency.DAILY, morning.plus(8, ChronoUnit.HOURS), false);
+        summaries.sendDue(Frequency.DAILY, morning.plus(32, ChronoUnit.HOURS), false);
+
+        assertThat(mentions("twice-a-day@example.pl", "Between two runs of one day")).isEqualTo(1);
     }
 
     @Test
