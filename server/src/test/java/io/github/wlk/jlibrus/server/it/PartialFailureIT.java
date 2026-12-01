@@ -1,8 +1,11 @@
 package io.github.wlk.jlibrus.server.it;
 
 import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
+import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EntryType;
+import io.github.wlk.jlibrus.server.domain.SecretTokens;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRun;
@@ -33,12 +36,14 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -106,6 +111,9 @@ class PartialFailureIT {
 
     @Inject
     Children children;
+
+    @Inject
+    LoginRejections rejections;
 
     @Inject
     Jdbc jdbc;
@@ -176,6 +184,33 @@ class PartialFailureIT {
         @Override
         public Instant instant() {
             return now;
+        }
+    }
+
+    @Test
+    void childWhoseDataBreaksTheServerNeitherBreaksNorLeaksThroughFeedsAndSummaries() {
+        ChildService unparsable = new ChildService(children, new LibrusData(children, null) {
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                if ("7654321u".equals(childId)) {
+                    throw new NumberFormatException("For input string: \"7654321u-lesson\"");
+                }
+                return data.timetable(childId, monday);
+            }
+        }, timeline, context);
+        CalendarFeed both = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Oboje",
+                SecretTokens.newToken(), Set.of("1234567u", "7654321u"), Set.of(EntryType.EVENT), Instant.now()));
+        FeedService feeds = new FeedService(feedRepository, unparsable, context, rejections, Duration.ofHours(24));
+        SummaryService summaries = new SummaryService(subscriptionRepository, dispatches, timeline, settings,
+                unparsable, sync, mailer, context);
+
+        assertThatThrownBy(() -> feeds.render(both.token())).isInstanceOf(LibrusException.ServiceUnavailable.class)
+                .hasMessage("Calendar temporarily unavailable");
+        try {
+            assertThat(summaries.sendDue(Frequency.WEEKLY, Instant.now(), false)).as("postponed").isZero();
+            assertThat(settings.get("summary.weekly.run")).as("kept for a retry").isPresent();
+        } finally {
+            settings.remove("summary.weekly.run");
         }
     }
 

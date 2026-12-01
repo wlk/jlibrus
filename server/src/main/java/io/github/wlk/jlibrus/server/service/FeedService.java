@@ -157,6 +157,9 @@ public class FeedService {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
             Duration rejectedFor = rejections.of(childId).map(RejectedLogin::length).orElse(Duration.ZERO);
             return FeedSources.failed(childId, e, rejectedFor, leaveOutAfter);
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Calendar feeds cannot read %s: unexpected error", childId);
+            return FeedSources.unexpected(childId, e);
         }
     }
 

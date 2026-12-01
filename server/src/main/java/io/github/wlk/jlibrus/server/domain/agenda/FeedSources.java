@@ -49,6 +49,15 @@ public final class FeedSources {
     }
 
     /**
+     * The child whose agenda failed with an error the server did not expect (a bug, an answer it cannot read).
+     * Temporary: a fix or a change at Librus makes it readable again, and leaving it out would delete its events.
+     * Only the kind of error is kept; its message may quote Librus data.
+     */
+    public static Failed unexpected(String childId, RuntimeException error) {
+        return new Failed(childId, true, "unexpected " + error.getClass().getSimpleName());
+    }
+
+    /**
      * The agendas to draw the feed from, or empty when it must not be drawn now (the last good calendar or
      * "unavailable" is served instead):
      * <ul>

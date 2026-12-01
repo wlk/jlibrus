@@ -289,6 +289,10 @@ public class SummaryService {
                 LOG.warnf("Agenda of %s unavailable for summary: %s", id, e.getMessage());
                 agendas.put(id, List.of());
                 degraded |= SyncService.isTransient(e);
+            } catch (RuntimeException e) {
+                LOG.errorf(e, "Agenda of %s unavailable for summary: unexpected error", id);
+                agendas.put(id, List.of());
+                degraded = true;
             }
         }
         return new Context(names, news, agendas, degraded);

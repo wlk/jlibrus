@@ -63,6 +63,12 @@ class FeedSourcesTest {
     }
 
     @Test
+    void unexpectedErrorIsTemporaryAndNamesOnlyItsKind() {
+        assertThat(FeedSources.unexpected("x", new NumberFormatException("For input string: \"secret\"")))
+                .isEqualTo(new Failed("x", true, "unexpected NumberFormatException"));
+    }
+
+    @Test
     void feedWithoutChildrenIsDrawnEmpty() {
         assertThat(FeedSources.usable(List.of())).contains(List.of());
     }
