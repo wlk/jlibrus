@@ -57,6 +57,10 @@ public final class SynergiaSession {
         return http;
     }
 
+    Clock clock() {
+        return clock;
+    }
+
     /** Runs {@code work} while no other request of this account is in flight (fair, reentrant). */
     public <T> T exclusive(java.util.function.Supplier<T> work) {
         requests.lock();
