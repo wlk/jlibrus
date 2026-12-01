@@ -181,6 +181,14 @@ class SummaryRunTest {
     }
 
     @Test
+    void storedInstantReadsBackAndAnythingElseReadsAsNone() {
+        assertThat(SummaryRun.decodeInstant(AT.toString())).contains(AT);
+        assertThat(SummaryRun.decodeInstant(" " + AT + "\n")).contains(AT);
+        assertThat(SummaryRun.decodeInstant("")).isEmpty();
+        assertThat(SummaryRun.decodeInstant("not an instant")).isEmpty();
+    }
+
+    @Test
     void attemptsStartAtOne() {
         assertThatThrownBy(() -> new SummaryRun(Frequency.DAILY, AT, AT, 0))
                 .isInstanceOf(IllegalArgumentException.class);
