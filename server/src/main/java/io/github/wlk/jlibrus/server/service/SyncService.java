@@ -5,6 +5,7 @@ import io.github.wlk.jlibrus.client.messages.Mailbox;
 import io.github.wlk.jlibrus.client.messages.MessageSummary;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.DirectoryGaps;
@@ -46,10 +47,21 @@ public class SyncService {
      * Outcome of syncing one child.
      *
      * @param transientFailure true when retrying later may help (outage, expired session, unexpected answer)
+     * @param loginRejected    true when Librus rejected the child's login (see {@link RejectedLogin})
      */
-    public record Result(String childId, int newEntries, String error, boolean transientFailure) {
+    public record Result(String childId, int newEntries, String error, boolean transientFailure,
+                         boolean loginRejected) {
         static Result ok(String childId, int added) {
-            return new Result(childId, added, null, false);
+            return new Result(childId, added, null, false, false);
+        }
+
+        static Result failed(String childId, String error) {
+            return new Result(childId, 0, error, true, false);
+        }
+
+        static Result failed(String childId, LibrusException failure) {
+            return new Result(childId, 0, failure.getMessage(), isTransient(failure),
+                    RejectedLogin.isRejection(failure));
         }
     }
 
@@ -58,17 +70,19 @@ public class SyncService {
     private final ChildService childService;
     private final TimelineRepository timeline;
     private final AppContext context;
+    private final LoginRejections rejections;
     private final ReentrantLock running = new ReentrantLock();
     private final Map<String, Instant> directoryRefreshed = new ConcurrentHashMap<>();
 
     @Inject
     public SyncService(Children children, LibrusData data, ChildService childService, TimelineRepository timeline,
-                       AppContext context) {
+                       AppContext context, LoginRejections rejections) {
         this.children = children;
         this.data = data;
         this.childService = childService;
         this.timeline = timeline;
         this.context = context;
+        this.rejections = rejections;
     }
 
     @Scheduled(every = "${sync.interval:15m}", delayed = "${sync.initial-delay:20s}",
@@ -104,12 +118,19 @@ public class SyncService {
         }
     }
 
+    /** Syncs one child and records whether its login was rejected, which decides whether feeds leave it out. */
     Result syncChild(String childId) {
+        Result result = read(childId);
+        rejections.record(childId, result.loginRejected(), context.clock().instant());
+        return result;
+    }
+
+    private Result read(String childId) {
         try {
             Set<String> known = timeline.knownKeys(childId);
             Optional<List<MessageSummary>> inbox = inbox(childId);
             if (NoticePolicy.isFirstSync(known) && inbox.isEmpty()) {
-                return new Result(childId, 0, "Messages unavailable; first sync postponed", true);
+                return Result.failed(childId, "Messages unavailable; first sync postponed");
             }
             List<TimelineEntry> entries = collect(childId, inbox.orElse(List.of()));
             int added = timeline.insertNew(NoticePolicy.unseen(entries, known, context.clock().instant()));
@@ -117,10 +138,10 @@ public class SyncService {
             return Result.ok(childId, added);
         } catch (LibrusException e) {
             LOG.warnf("Sync of %s failed: %s", childId, e.getMessage());
-            return new Result(childId, 0, e.getMessage(), isTransient(e));
+            return Result.failed(childId, e);
         } catch (RuntimeException e) {
             LOG.errorf(e, "Sync of %s failed unexpectedly", childId);
-            return new Result(childId, 0, "Unexpected error: " + e.getClass().getSimpleName(), true);
+            return Result.failed(childId, "Unexpected error: " + e.getClass().getSimpleName());
         }
     }
 

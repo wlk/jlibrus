@@ -6,6 +6,7 @@ import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRun;
+import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.github.wlk.jlibrus.server.persistence.CalendarFeedRepository;
 import io.github.wlk.jlibrus.server.persistence.DispatchRepository;
@@ -15,6 +16,7 @@ import io.github.wlk.jlibrus.server.persistence.SubscriptionRepository;
 import io.github.wlk.jlibrus.server.persistence.TimelineRepository;
 import io.github.wlk.jlibrus.server.service.ChildService;
 import io.github.wlk.jlibrus.server.service.FeedService;
+import io.github.wlk.jlibrus.server.service.LoginRejections;
 import io.github.wlk.jlibrus.server.service.SummaryService;
 import io.github.wlk.jlibrus.server.service.SyncService;
 import io.quarkus.mailer.Mail;
@@ -103,6 +105,9 @@ class PartialFailureIT {
     LibrusData data;
 
     @Inject
+    Children children;
+
+    @Inject
     Jdbc jdbc;
 
     @Inject
@@ -125,17 +130,24 @@ class PartialFailureIT {
     }
 
     @Test
-    void childIsLeftOutOfFeedsOnlyOnceItsRejectedLoginPersisted() {
+    void childIsLeftOutOfFeedsOnceSyncsSawItsLoginRejectedForADayEvenAcrossARestart() {
         MovableClock clock = new MovableClock(Instant.now());
-        FeedService feeds = new FeedService(feedRepository, childService,
-                new AppContext(clock, context.zone(), context.locale(), context.scale()), Duration.ofHours(24));
+        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale());
+        // syncs a day apart, so that two of them make a run of rejected logins a day long
+        LoginRejections rejections = new LoginRejections(settings, Duration.ofHours(25));
+        SyncService syncs = new SyncService(children, data, childService, timeline, moved, rejections);
         String token = feedRepository.findAll().stream().filter(feed -> feed.childIds().isEmpty()).findFirst()
                 .orElseThrow().token();
 
-        assertThatThrownBy(() -> feeds.render(token)).isInstanceOf(LibrusException.ServiceUnavailable.class);
+        syncs.syncAll();
+        assertThatThrownBy(() -> new FeedService(feedRepository, childService, moved, rejections, Duration.ofHours(24))
+                .render(token)).isInstanceOf(LibrusException.ServiceUnavailable.class);
 
         clock.advance(Duration.ofHours(25));
-        assertThat(feeds.render(token)).get(InstanceOfAssertFactories.STRING)
+        syncs.syncAll();
+        FeedService restarted = new FeedService(feedRepository, childService, moved,
+                new LoginRejections(settings, Duration.ofMinutes(15)), Duration.ofHours(24));
+        assertThat(restarted.render(token)).get(InstanceOfAssertFactories.STRING)
                 .contains("BEGIN:VEVENT").doesNotContain("Zosia:");
     }
 

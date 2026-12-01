@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.domain.agenda;
 
 import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 
 import java.time.Duration;
 import java.util.List;
@@ -36,16 +37,14 @@ public final class FeedSources {
     }
 
     /**
-     * The child whose agenda failed with {@code failure} and has been failing for {@code failingFor}. Leaving a
-     * child out deletes its events from every subscribed calendar, so only a rejected login or a captcha that has
-     * persisted for {@code leaveOutAfter} lasts; Librus also rejects logins for a while (too many attempts, a
-     * temporarily locked account). Anything else counts as temporary, including a module answering 401/403/404 (a
-     * proxy, a rate limiter or a Librus deploy can cause that).
+     * The child whose agenda failed with {@code failure}, whose login syncs have seen rejected for
+     * {@code rejectedFor} (see {@link RejectedLogin}). Leaving a child out deletes its events from every subscribed
+     * calendar, so only a rejection seen for {@code leaveOutAfter} lasts; Librus also rejects logins for a while
+     * (too many attempts, a temporarily locked account). Anything else counts as temporary, including a module
+     * answering 401/403/404 (a proxy, a rate limiter or a Librus deploy can cause that).
      */
-    public static Failed failed(String childId, LibrusException failure, Duration failingFor, Duration leaveOutAfter) {
-        boolean lastingKind = failure instanceof LibrusException.InvalidCredentials
-                || failure instanceof LibrusException.CaptchaRequired;
-        boolean lasting = lastingKind && failingFor.compareTo(leaveOutAfter) >= 0;
+    public static Failed failed(String childId, LibrusException failure, Duration rejectedFor, Duration leaveOutAfter) {
+        boolean lasting = RejectedLogin.isRejection(failure) && rejectedFor.compareTo(leaveOutAfter) >= 0;
         return new Failed(childId, !lasting, failure.getMessage());
     }
 
@@ -62,7 +61,7 @@ public final class FeedSources {
     public static Optional<List<Read>> usable(List<Source> sources) {
         boolean temporary = sources.stream().anyMatch(source -> source instanceof Failed failed && failed.temporary());
         List<Read> read = sources.stream().filter(Read.class::isInstance).map(Read.class::cast).toList();
-        if (temporary || read.isEmpty() && !sources.isEmpty()) {
+        if (temporary || (read.isEmpty() && !sources.isEmpty())) {
             return Optional.empty();
         }
         return Optional.of(read);

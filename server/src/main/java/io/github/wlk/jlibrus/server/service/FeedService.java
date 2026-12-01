@@ -5,6 +5,7 @@ import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.SecretTokens;
+import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Failed;
@@ -21,7 +22,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
@@ -45,17 +45,18 @@ public class FeedService {
     private final CalendarFeedRepository feeds;
     private final ChildService childService;
     private final AppContext context;
+    private final LoginRejections rejections;
     private final Duration leaveOutAfter;
     private final Map<String, String> lastGood = new ConcurrentHashMap<>();
-    /** When each child's agenda started failing without a success since. */
-    private final Map<String, Instant> failingSince = new ConcurrentHashMap<>();
 
     @Inject
     public FeedService(CalendarFeedRepository feeds, ChildService childService, AppContext context,
+                       LoginRejections rejections,
                        @ConfigProperty(name = "feed.leave-out-after", defaultValue = "PT24H") Duration leaveOutAfter) {
         this.feeds = feeds;
         this.childService = childService;
         this.context = context;
+        this.rejections = rejections;
         this.leaveOutAfter = leaveOutAfter;
     }
 
@@ -150,15 +151,12 @@ public class FeedService {
     private Source source(String childId, String name) {
         LocalDate today = context.today();
         try {
-            Read read = new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
+            return new Read(childId, name, childService.agenda(childId, today.minusDays(DAYS_BACK),
                     today.plusDays(DAYS_AHEAD)));
-            failingSince.remove(childId);
-            return read;
         } catch (LibrusException e) {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
-            Instant now = context.clock().instant();
-            Instant since = failingSince.computeIfAbsent(childId, id -> now);
-            return FeedSources.failed(childId, e, Duration.between(since, now), leaveOutAfter);
+            Duration rejectedFor = rejections.of(childId).map(RejectedLogin::length).orElse(Duration.ZERO);
+            return FeedSources.failed(childId, e, rejectedFor, leaveOutAfter);
         }
     }
 
