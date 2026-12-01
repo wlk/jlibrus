@@ -41,11 +41,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Collection;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -637,12 +636,12 @@ class PartialFailureIT {
 
     /**
      * The minute before this one. A postponed run only moves within its period, so these tests cannot run in the
-     * first minutes of a day, when a minute ago was yesterday.
+     * first minute of a day, when a minute ago was yesterday.
      */
     private Instant aMinuteAgoToday() {
         Instant minuteAgo = Instant.now().truncatedTo(ChronoUnit.MINUTES).minus(1, ChronoUnit.MINUTES);
-        assumeTrue(minuteAgo.atZone(context.zone()).toLocalTime().isAfter(LocalTime.of(0, 1)),
-                "too close to midnight for a run and its retry to share a day");
+        assumeTrue(minuteAgo.atZone(context.zone()).toLocalDate().equals(LocalDate.now(context.zone())),
+                "a minute ago was yesterday, so a run then and its retry now do not share a day");
         return minuteAgo;
     }
 
