@@ -3,8 +3,9 @@ import { api, logout, setUnauthorizedHandler } from './api.js';
 import { h, mount, toast } from './dom.js';
 import { applyStaticLabels, lang, setLang, t } from './i18n.js';
 import { state, restoreChild, selectChild } from './state.js';
-import { ROUTES, currentRoute, renderRoute } from './router.js';
+import { ROUTES, currentRoute, renderRoute, supersedeRender } from './router.js';
 import { renderLogin } from './views/login.js';
+import { forgetEntryTypes } from './views/common.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -13,17 +14,30 @@ const childSelect = document.getElementById('child-select');
 const langSelect = document.getElementById('lang-select');
 const menuToggle = document.getElementById('menu-toggle');
 
+// Asks the service worker to drop its offline API copies: on the way out of a session (showLogin: logout, any 401)
+// and on the way into one, so nobody is ever served the previous user's copies. The active worker is asked, not the
+// controller: after a hard reload the page has no controller, but the worker and its cache are still there.
 function forgetCachedData() {
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-    navigator.serviceWorker.controller.postMessage('logout');
+  if (!navigator.serviceWorker) {
+    return;
   }
+  navigator.serviceWorker.ready
+    .then((registration) => registration.active && registration.active.postMessage('logout'))
+    .catch(() => {});
+}
+
+function onLoggedIn() {
+  forgetCachedData();
+  start();
 }
 
 function showLogin() {
+  supersedeRender();
   forgetCachedData();
+  forgetEntryTypes();
   topbar.hidden = true;
   nav.hidden = true;
-  renderLogin(main, start);
+  renderLogin(main, onLoggedIn);
 }
 
 function buildNav() {
@@ -35,7 +49,13 @@ function buildNav() {
 
 async function onLogout(event) {
   event.preventDefault();
-  await logout();
+  try {
+    await logout();
+  } catch (error) {
+    // the session could not be ended (offline): say so and stay, instead of pretending to be logged out
+    toast(`${t('error')}: ${error.message || error}`);
+    return;
+  }
   showLogin();
 }
 
@@ -56,6 +76,10 @@ async function start() {
   try {
     state.children = await api.get('/api/children');
   } catch (e) {
+    if (e.status === 401) {
+      // the session ended between the two requests: the login screen is already up
+      return;
+    }
     state.children = [];
     toast(t('error') + ': ' + (e.message || e));
   }
@@ -63,6 +87,7 @@ async function start() {
   buildChildSelect();
   buildNav();
   if (!state.childId && currentRoute().name !== 'settings') {
+    supersedeRender();
     mount(main, h('div', { class: 'card' }, t('noChildren')));
     return;
   }

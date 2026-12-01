@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Behaviour every supported database must satisfy; run once per engine by subclasses. */
 abstract class RepositoryContract {
@@ -93,27 +94,29 @@ abstract class RepositoryContract {
     @Test
     void timelineInsertsOnlyUnknownEntriesAndKeepsFirstNoticedTime() {
         TimelineEntry grade = entry("GRADE:1", EntryType.GRADE, T0);
-        assertThat(timeline.hasAny("kid")).isFalse();
+        assertThat(timeline.knownKeys("kid")).isEmpty();
 
         assertThat(timeline.insertNew(List.of(grade, entry("NOTE:2", EntryType.NOTE, T0)))).isEqualTo(2);
         assertThat(timeline.insertNew(List.of(grade.withNoticedAt(T0.plusSeconds(3600))))).isZero();
+        timeline.insertNew(List.of(new TimelineEntry("sibling", "GRADE:3", EntryType.GRADE, "t", null, null, null,
+                null, null, T0)));
 
-        assertThat(timeline.hasAny("kid")).isTrue();
+        assertThat(timeline.knownKeys("kid")).containsExactlyInAnyOrder("GRADE:1", "NOTE:2");
         assertThat(timeline.findRecent("kid", 10)).extracting(TimelineEntry::noticedAt).containsOnly(T0);
     }
 
     @Test
-    void timelineFindsNoticedEntriesInHalfOpenRangeByTypeAndChild() {
+    void timelineFindsNoticedEntriesInHalfOpenRangeNewestFirst() {
         timeline.insertNew(List.of(
+                entry("GRADE:0", EntryType.GRADE, T0.minusMillis(1)),
                 entry("GRADE:1", EntryType.GRADE, T0),
                 entry("GRADE:2", EntryType.GRADE, T0.plusSeconds(60)),
                 entry("NOTE:3", EntryType.NOTE, T0.plusSeconds(30)),
                 entry("GRADE:4", EntryType.GRADE, T0.plusSeconds(120))));
 
-        List<TimelineEntry> found = timeline.findNoticed(Set.of(), Set.of(EntryType.GRADE), T0, T0.plusSeconds(120));
+        List<TimelineEntry> found = timeline.findNoticed(T0, T0.plusSeconds(120));
 
-        assertThat(found).extracting(TimelineEntry::key).containsExactly("GRADE:2", "GRADE:1");
-        assertThat(timeline.findNoticed(Set.of("other"), Set.of(EntryType.GRADE), T0, T0.plusSeconds(500))).isEmpty();
+        assertThat(found).extracting(TimelineEntry::key).containsExactly("GRADE:2", "NOTE:3", "GRADE:1");
     }
 
     @Test
@@ -128,6 +131,17 @@ abstract class RepositoryContract {
     }
 
     @Test
+    void settingKeyLongerThanTheColumnIsRefusedOnEveryDatabase() {
+        SettingRepository settings = new SettingRepository(jdbc());
+        String longest = "k".repeat(SettingRepository.MAX_KEY_LENGTH);
+
+        settings.put(longest, "1");
+        assertThat(settings.get(longest)).contains("1");
+        assertThatThrownBy(() -> settings.put(longest + "k", "1")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("65");
+    }
+
+    @Test
     void settingsUpsert() {
         SettingRepository settings = new SettingRepository(jdbc());
 
@@ -135,6 +149,19 @@ abstract class RepositoryContract {
         settings.put("k", "1");
         settings.put("k", "2");
         assertThat(settings.get("k")).contains("2");
+    }
+
+    @Test
+    void settingRemovalIsIdempotent() {
+        SettingRepository settings = new SettingRepository(jdbc());
+        settings.put("gone", "1");
+        settings.put("kept", "2");
+
+        settings.remove("gone");
+        settings.remove("gone");
+
+        assertThat(settings.get("gone")).isEmpty();
+        assertThat(settings.get("kept")).contains("2");
     }
 
     private static Subscription subscription(String email, Set<Frequency> frequencies, boolean enabled) {

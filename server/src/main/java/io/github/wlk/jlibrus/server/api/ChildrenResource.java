@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.api;
 
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.domain.view.GradeViews;
 import io.github.wlk.jlibrus.server.domain.view.RecordViews;
 import io.github.wlk.jlibrus.server.service.ChildService;
@@ -35,7 +36,7 @@ public class ChildrenResource {
     ChildService children;
 
     @GET
-    public List<ChildService.ChildView> list() {
+    public List<ChildView> list() {
         return children.list();
     }
 

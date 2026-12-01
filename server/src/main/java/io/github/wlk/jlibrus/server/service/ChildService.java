@@ -8,8 +8,8 @@ import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
-import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
+import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.domain.view.GradeViews;
 import io.github.wlk.jlibrus.server.domain.view.RecordViews;
 import io.github.wlk.jlibrus.server.librus.Children;
@@ -36,10 +36,6 @@ public class ChildService {
     private static final int TIMETABLE_DAYS_BACK = 7;
     private static final int TIMETABLE_DAYS_AHEAD = 21;
 
-    /** A child as shown in the child switcher. */
-    public record ChildView(String id, String name, String className, String school) {
-    }
-
     /** The home screen of one child. */
     public record Dashboard(ChildView child, LocalDate today, LocalDate lessonsDay, List<RecordViews.LessonView> lessons,
                             List<RecordViews.AgendaView> upcoming, LuckyNumber luckyNumber, Integer unreadMessages,
@@ -59,30 +55,39 @@ public class ChildService {
         this.context = context;
     }
 
+    /**
+     * Every configured child in configuration order. A child whose Librus account fails is still listed, named by
+     * its configured label or login, so one broken account never hides the others.
+     */
     public List<ChildView> list() {
-        return children.ids().stream().map(this::child).toList();
+        return children.ids().stream().map(this::childOrFallback).toList();
     }
 
-    /** Child id to display name, in configuration order; Librus failures fall back to the login. */
+    /** Every configured child, in configuration order. */
+    public List<String> ids() {
+        return children.ids();
+    }
+
+    /** Child id to display name, in configuration order, with the same fallback as {@link #list()}. */
     public Map<String, String> names() {
         Map<String, String> names = new LinkedHashMap<>();
-        children.ids().forEach(id -> names.put(id, safeName(id)));
+        list().forEach(child -> names.put(child.id(), child.name()));
         return names;
     }
 
-    private String safeName(String id) {
+    private ChildView childOrFallback(String id) {
         try {
-            return child(id).name();
+            return child(id);
         } catch (LibrusException e) {
-            LOG.warnf("Cannot read name of %s: %s", id, e.getMessage());
-            return children.label(id).orElse(id);
+            LOG.warnf("Cannot read details of %s: %s", id, e.getMessage());
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Cannot build details of %s", id);
         }
+        return ChildView.unreadable(id, children.label(id));
     }
 
     public ChildView child(String id) {
-        Directory directory = data.directory(id);
-        String name = children.label(id).orElse(directory.me().studentName());
-        return new ChildView(id, name, directory.schoolClass().name(), directory.school().name());
+        return ChildView.of(id, children.label(id), data.directory(id));
     }
 
     public Dashboard dashboard(String id) {

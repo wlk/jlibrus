@@ -11,7 +11,7 @@ import java.util.Set;
  * @param types    entry types exported (only calendar types make sense)
  */
 public record CalendarFeed(String id, String name, String token, Set<String> childIds, Set<EntryType> types,
-                           Instant createdAt) {
+                           Instant createdAt) implements ChildScoped {
 
     public static final int MAX_NAME_LENGTH = 200;
 
@@ -28,8 +28,9 @@ public record CalendarFeed(String id, String name, String token, Set<String> chi
         types = Set.copyOf(types);
     }
 
-    public boolean includesChild(String childId) {
-        return childIds.isEmpty() || childIds.contains(childId);
+    /** Whether a calendar drawn for {@code other} is also this feed's calendar: same name, children and types. */
+    public boolean drawsLike(CalendarFeed other) {
+        return name.equals(other.name) && childIds.equals(other.childIds) && types.equals(other.types);
     }
 
     public CalendarFeed withToken(String newToken) {
