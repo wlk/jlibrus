@@ -16,6 +16,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -54,11 +55,12 @@ public class LibrusData {
     }
 
     /**
-     * Whether the child's calendar was last read while Librus refused one of its modules that answered recently
-     * (see {@link LibrusAccount#calendarIncomplete()}). Never cached: it describes the latest real read.
+     * Whether the child's calendar, with the timetable weeks containing {@code timetableWeeks}, was last read
+     * while Librus refused part of it that answered recently (see {@link LibrusAccount#calendarIncomplete}). Never
+     * cached: it describes the latest real read of each part, which is what the caches still hold.
      */
-    public boolean calendarIncomplete(String childId) {
-        return children.account(childId).calendarIncomplete();
+    public boolean calendarIncomplete(String childId, Collection<LocalDate> timetableWeeks) {
+        return children.account(childId).calendarIncomplete(timetableWeeks);
     }
 
     @CacheResult(cacheName = RECORDS)

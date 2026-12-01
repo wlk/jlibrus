@@ -22,10 +22,10 @@ import org.jboss.logging.Logger;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Read side for the UI: combines cached Librus data into display models. */
 @ApplicationScoped
@@ -126,20 +126,18 @@ public class ChildService {
         return data.timetable(id, day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
     }
 
-    /** Whether the agenda may miss items because Librus refused a calendar module that answered recently. */
-    public boolean calendarIncomplete(String id) {
-        return data.calendarIncomplete(id);
+    /**
+     * Whether {@link #agenda} of {@code [from, to]} may miss items because Librus refused one of the reads it is
+     * built from (a calendar module, or one of its timetable weeks) although that module answered recently.
+     */
+    public boolean calendarIncomplete(String id, LocalDate from, LocalDate to) {
+        return data.calendarIncomplete(id, timetableWeeks(from, to));
     }
 
     /** Agenda items overlapping {@code [from, to]}; lessons only near today. */
     public List<AgendaItem> agenda(String id, LocalDate from, LocalDate to) {
-        LocalDate today = context.today();
-        List<TimetableEntry> lessons = new ArrayList<>();
-        LocalDate first = max(from, today.minusDays(TIMETABLE_DAYS_BACK));
-        LocalDate last = min(to, today.plusDays(TIMETABLE_DAYS_AHEAD));
-        for (LocalDate week = monday(first); !week.isAfter(last); week = week.plusWeeks(1)) {
-            lessons.addAll(data.timetable(id, week));
-        }
+        List<TimetableEntry> lessons = timetableWeeks(from, to).stream()
+                .flatMap(week -> data.timetable(id, week).stream()).toList();
         return new AgendaBuilder(id, data.directory(id), context.locale()).build(data.records(id), lessons).stream()
                 .filter(i -> i.when().overlaps(from, to))
                 .toList();
@@ -190,6 +188,14 @@ public class ChildService {
 
     public List<TimelineEntry> timeline(String id, int limit) {
         return timeline.findRecent(id, Math.clamp(limit, 1, 500));
+    }
+
+    /** The Mondays of the timetable weeks an agenda of {@code [from, to]} is built from: only those near today. */
+    private List<LocalDate> timetableWeeks(LocalDate from, LocalDate to) {
+        LocalDate today = context.today();
+        LocalDate first = max(from, today.minusDays(TIMETABLE_DAYS_BACK));
+        LocalDate last = min(to, today.plusDays(TIMETABLE_DAYS_AHEAD));
+        return Stream.iterate(monday(first), week -> !week.isAfter(last), week -> week.plusWeeks(1)).toList();
     }
 
     private static LocalDate monday(LocalDate day) {

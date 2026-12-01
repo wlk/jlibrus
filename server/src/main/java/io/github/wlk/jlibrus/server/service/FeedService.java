@@ -156,11 +156,11 @@ public class FeedService {
      * Librus refused one of its modules is not used either (see {@link FeedSources#incomplete}).
      */
     private Source source(String childId) {
-        LocalDate today = context.today();
+        LocalDate from = context.today().minusDays(DAYS_BACK);
+        LocalDate to = context.today().plusDays(DAYS_AHEAD);
         try {
-            Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId,
-                    today.minusDays(DAYS_BACK), today.plusDays(DAYS_AHEAD)));
-            return childService.calendarIncomplete(childId) ? FeedSources.incomplete(childId) : read;
+            Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId, from, to));
+            return childService.calendarIncomplete(childId, from, to) ? FeedSources.incomplete(childId) : read;
         } catch (LibrusException e) {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
             return FeedSources.failed(childId, e, rejectedFor(childId), leaveOutAfter);

@@ -44,6 +44,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -246,7 +247,7 @@ class PartialFailureIT {
     void calendarReadWhileLibrusRefusedOneOfItsModulesIsNotDrawn() {
         ChildService refused = new ChildService(children, new LibrusData(children, null) {
             @Override
-            public boolean calendarIncomplete(String childId) {
+            public boolean calendarIncomplete(String childId, Collection<LocalDate> timetableWeeks) {
                 return "7654321u".equals(childId);
             }
 
