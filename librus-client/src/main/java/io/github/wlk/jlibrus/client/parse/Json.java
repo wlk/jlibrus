@@ -13,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -51,14 +52,17 @@ public final class Json {
         }
     }
 
-    /** Items of the array under {@code rootKey}, each mapped; a missing root yields an empty list. */
+    /**
+     * Items of the array under {@code rootKey}, each mapped; a missing root yields an empty list. The mapper must
+     * not return null.
+     */
     public static <T> List<T> list(JsonNode root, String rootKey, Function<JsonNode, T> mapper) {
         JsonNode array = root.path(rootKey);
         if (!array.isArray()) {
             return List.of();
         }
         List<T> result = new ArrayList<>(array.size());
-        array.forEach(item -> result.add(mapper.apply(item)));
+        array.forEach(item -> result.add(Objects.requireNonNull(mapper.apply(item))));
         return Collections.unmodifiableList(result);
     }
 

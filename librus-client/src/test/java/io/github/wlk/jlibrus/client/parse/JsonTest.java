@@ -108,4 +108,11 @@ class JsonTest {
         assertThat(Json.list(node, "Other", n -> 1)).isEmpty();
         assertThatThrownBy(() -> Json.object(node, "Missing")).isInstanceOf(LibrusException.ProtocolError.class);
     }
+
+    @Test
+    void listRejectsAMapperThatYieldsNoValue() throws Exception {
+        JsonNode node = node("{\"Items\":[{\"Id\":1}]}");
+
+        assertThatThrownBy(() -> Json.list(node, "Items", n -> null)).isInstanceOf(NullPointerException.class);
+    }
 }
