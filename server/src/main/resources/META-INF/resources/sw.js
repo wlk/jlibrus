@@ -1,5 +1,5 @@
 // Service worker: app shell offline, last API answers available offline (read-only), nothing else cached.
-const VERSION = 'jlibrus-v6';
+const VERSION = 'jlibrus-v7';
 const SHELL = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest',
   '/js/app.js', '/js/api.js', '/js/dom.js', '/js/i18n.js', '/js/state.js', '/js/router.js',
@@ -75,13 +75,14 @@ async function networkFirst(request) {
   }
 }
 
+// Kept for pages loaded before v7: they still ask the worker to clear the cache on logout and login. Newer pages
+// delete the caches themselves (app.js forgetCachedData). Remove once no such page can be open any more.
 self.addEventListener('message', (event) => {
   // Only pages of this app may control the cache.
   if (event.origin !== self.location.origin) {
     return;
   }
   if (event.data === 'logout') {
-    // waitUntil keeps the worker alive until the copies are really gone
     event.waitUntil(caches.delete(API_CACHE));
   }
 });

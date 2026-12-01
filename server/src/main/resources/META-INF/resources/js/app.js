@@ -14,20 +14,26 @@ const childSelect = document.getElementById('child-select');
 const langSelect = document.getElementById('lang-select');
 const menuToggle = document.getElementById('menu-toggle');
 
-// Asks the service worker to drop its offline API copies: on the way out of a session (showLogin: logout, any 401)
-// and on the way into one, so nobody is ever served the previous user's copies. The active worker is asked, not the
-// controller: after a hard reload the page has no controller, but the worker and its cache are still there.
-function forgetCachedData() {
-  if (!navigator.serviceWorker) {
+// Drops the offline API copies the service worker keeps: on the way out of a session (showLogin: logout, any 401)
+// and on the way into one, so nobody is ever served the previous user's copies. The page deletes the caches itself,
+// so this works without a controlling worker (after a hard reload) and can be awaited.
+const API_CACHE_SUFFIX = '-api';
+
+async function forgetCachedData() {
+  if (!('caches' in window)) {
     return;
   }
-  navigator.serviceWorker.ready
-    .then((registration) => registration.active && registration.active.postMessage('logout'))
-    .catch(() => {});
+  try {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.endsWith(API_CACHE_SUFFIX)).map((name) => caches.delete(name)));
+  } catch (e) {
+    // cache storage unavailable (private mode): nothing was kept either
+  }
 }
 
-function onLoggedIn() {
-  forgetCachedData();
+// The copies are gone before the first request of the new session can be cached, so the clear cannot remove them.
+async function onLoggedIn() {
+  await forgetCachedData();
   start();
 }
 
@@ -69,6 +75,12 @@ async function start() {
   try {
     await api.get('/api/auth/me');
   } catch (e) {
+    if (e.status !== 401) {
+      // no answer (offline, server down): say so instead of leaving an empty page; on 401 the login screen is up
+      mount(main, h('div', { class: 'card' },
+        h('p', {}, `${t('error')}: ${e.message || e}`),
+        h('button', { on: { click: start } }, t('retry'))));
+    }
     return;
   }
   topbar.hidden = false;

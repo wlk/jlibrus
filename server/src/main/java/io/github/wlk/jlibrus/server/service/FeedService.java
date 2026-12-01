@@ -86,6 +86,8 @@ public class FeedService {
 
     public CalendarFeed update(String id, String name, Set<String> childIds, Set<EntryType> types) {
         CalendarFeed current = get(id);
+        // a saved feed starts without a last good copy, also when it is saved back to an earlier selection
+        lastGood.remove(id);
         return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(types), current.createdAt()));
     }
 
@@ -150,13 +152,15 @@ public class FeedService {
 
     /**
      * One included child's name and agenda. The name is read with the agenda: a child whose name cannot be read
-     * fails like one whose agenda cannot, so a public feed never shows a child by its login.
+     * fails like one whose agenda cannot, so a public feed never shows a child by its login. An agenda read while
+     * Librus refused one of its modules is not used either (see {@link FeedSources#incomplete}).
      */
     private Source source(String childId) {
-        LocalDate today = context.today();
+        LocalDate from = context.today().minusDays(DAYS_BACK);
+        LocalDate to = context.today().plusDays(DAYS_AHEAD);
         try {
-            return new Read(childId, childService.child(childId).name(), childService.agenda(childId,
-                    today.minusDays(DAYS_BACK), today.plusDays(DAYS_AHEAD)));
+            Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId, from, to));
+            return childService.calendarIncomplete(childId, from, to) ? FeedSources.incomplete(childId) : read;
         } catch (LibrusException e) {
             LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
             return FeedSources.failed(childId, e, rejectedFor(childId), leaveOutAfter);

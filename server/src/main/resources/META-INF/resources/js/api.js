@@ -54,6 +54,10 @@ export async function login(username, password) {
 }
 
 // Ends the server session only; the caller shows the login screen, which also drops the offline API cache.
+// Throws when the session may still be alive: no answer, or an answer other than success or 401 (already ended).
 export async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  if (!response.ok && response.status !== 401) {
+    throw new ApiError(response.status, 'logout_failed');
+  }
 }

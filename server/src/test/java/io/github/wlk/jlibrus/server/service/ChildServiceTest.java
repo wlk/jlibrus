@@ -12,7 +12,13 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -42,6 +48,33 @@ class ChildServiceTest {
         assertThat(service.list()).containsExactly(
                 new ChildView("1111111u", "Ala", null, null),
                 new ChildView("2222222u", "2222222u", null, null));
+    }
+
+    @Test
+    void calendarIsAskedAboutExactlyTheTimetableWeeksAnAgendaReads() {
+        // a Wednesday; an agenda reads lessons from the week of today - 7 to the week of today + 21
+        LocalDate today = LocalDate.of(2026, 11, 25);
+        List<Collection<LocalDate>> asked = new ArrayList<>();
+        LibrusData recording = new LibrusData(children, null) {
+            @Override
+            public boolean calendarIncomplete(String childId, Collection<LocalDate> timetableWeeks) {
+                asked.add(timetableWeeks);
+                return true;
+            }
+        };
+        ChildService service = new ChildService(children, recording, null, new AppContext(
+                Clock.fixed(Instant.parse("2026-11-25T09:00:00Z"), ZoneOffset.UTC), ZoneId.of("Europe/Warsaw"),
+                Locale.ROOT, null));
+
+        assertThat(service.calendarIncomplete("1111111u", today.minusDays(30), today.plusDays(180))).isTrue();
+        assertThat(service.calendarIncomplete("1111111u", today, today)).isTrue();
+        assertThat(service.calendarIncomplete("1111111u", today.plusDays(60), today.plusDays(90))).isTrue();
+
+        assertThat(asked).containsExactly(
+                List.of(LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30),
+                        LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14)),
+                List.of(LocalDate.of(2026, 11, 23)),
+                List.of());
     }
 
     /** Settings of accounts that are never contacted. */
