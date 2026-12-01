@@ -74,3 +74,15 @@ async function networkFirst(request) {
     throw error;
   }
 }
+
+// Kept for pages loaded before v7: they still ask the worker to clear the cache on logout and login. Newer pages
+// delete the caches themselves (app.js forgetCachedData). Remove once no such page can be open any more.
+self.addEventListener('message', (event) => {
+  // Only pages of this app may control the cache.
+  if (event.origin !== self.location.origin) {
+    return;
+  }
+  if (event.data === 'logout') {
+    event.waitUntil(caches.delete(API_CACHE));
+  }
+});
