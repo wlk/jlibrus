@@ -86,6 +86,8 @@ public class FeedService {
 
     public CalendarFeed update(String id, String name, Set<String> childIds, Set<EntryType> types) {
         CalendarFeed current = get(id);
+        // a saved feed starts without a last good copy, also when it is saved back to an earlier selection
+        lastGood.remove(id);
         return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(types), current.createdAt()));
     }
 
