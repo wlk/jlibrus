@@ -63,6 +63,15 @@ class FeedSourcesTest {
     }
 
     @Test
+    void agendaReadWhileAModuleWasRefusedStopsTheWholeFeed() {
+        Failed incomplete = FeedSources.incomplete("x");
+
+        assertThat(incomplete.childId()).isEqualTo("x");
+        assertThat(incomplete.temporary()).isTrue();
+        assertThat(FeedSources.usable(List.of(OLA, incomplete))).isEmpty();
+    }
+
+    @Test
     void unexpectedErrorIsTemporaryAndNamesOnlyItsKind() {
         assertThat(FeedSources.unexpected("x", new NumberFormatException("For input string: \"secret\"")))
                 .isEqualTo(new Failed("x", true, "unexpected NumberFormatException"));

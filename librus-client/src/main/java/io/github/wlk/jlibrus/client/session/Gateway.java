@@ -10,6 +10,7 @@ import io.github.wlk.jlibrus.client.parse.Json;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
@@ -21,12 +22,13 @@ public final class Gateway {
 
     private static final Map<String, String> ACCEPT_JSON = Map.of("Accept", "application/json");
 
-    /** How long after a module's last answer a refusal counts as temporary instead of "switched off". */
+    /** How long after a module's last answer a refusal may be a stray one instead of "switched off". */
     static final Duration STRAY_REFUSAL_WINDOW = Duration.ofHours(24);
 
     private final SynergiaSession session;
     private final ObjectMapper json;
     private final Map<String, Instant> lastAnswered = new ConcurrentHashMap<>();
+    private final Set<String> refused = ConcurrentHashMap.newKeySet();
 
     public Gateway(SynergiaSession session, ObjectMapper json) {
         this.session = session;
@@ -40,22 +42,29 @@ public final class Gateway {
 
     /**
      * Like {@link #get}, for modules a school may switch off: then (401/403/404) it reads as a missing node.
-     * A module that answered within {@link #STRAY_REFUSAL_WINDOW} is not taken as switched off: its refusal is a
-     * {@link LibrusException.ServiceUnavailable}, so one stray 403 or 404 never reads as "nothing there".
+     * A refusal never fails the read; whether it may be a stray one is answered by {@link #refusedAfterAnswering}.
      */
     public JsonNode getOrMissing(String resource) {
         String module = moduleOf(resource);
         try {
             JsonNode answer = get(resource);
             lastAnswered.put(module, session.clock().instant());
+            refused.remove(module);
             return answer;
         } catch (LibrusException.ModuleUnavailable e) {
-            if (answeredRecently(module)) {
-                throw new LibrusException.ServiceUnavailable(
-                        module + " answered recently and is refused now; taken as temporary", e);
-            }
+            refused.add(module);
             return MissingNode.getInstance();
         }
+    }
+
+    /**
+     * Whether the latest read of {@code module} (a resource path without its query) was refused although the
+     * module answered within {@link #STRAY_REFUSAL_WINDOW}: it may not be switched off at all (a proxy, a rate
+     * limiter or a Librus deploy can refuse one request), so what was read as "nothing there" may be incomplete.
+     * A module that never answered, or stays away for the whole window, counts as switched off.
+     */
+    public boolean refusedAfterAnswering(String module) {
+        return refused.contains(module) && answeredRecently(module);
     }
 
     private boolean answeredRecently(String module) {

@@ -233,6 +233,40 @@ class PartialFailureIT {
     }
 
     @Test
+    void calendarReadWhileLibrusRefusedOneOfItsModulesIsNotDrawn() {
+        ChildService refused = new ChildService(children, new LibrusData(children, null) {
+            @Override
+            public boolean calendarIncomplete(String childId) {
+                return "7654321u".equals(childId);
+            }
+
+            @Override
+            public Directory directory(String childId) {
+                return data.directory(childId);
+            }
+
+            @Override
+            public StudentRecords records(String childId) {
+                return data.records(childId);
+            }
+
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                return data.timetable(childId, monday);
+            }
+        }, timeline, context);
+        CalendarFeed both = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Oboje, jeden niepelny",
+                SecretTokens.newToken(), Set.of("1234567u", "7654321u"), Set.of(EntryType.EVENT), Instant.now()));
+        CalendarFeed other = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Tylko pelny",
+                SecretTokens.newToken(), Set.of("1234567u"), Set.of(EntryType.EVENT), Instant.now()));
+        FeedService feeds = new FeedService(feedRepository, refused, context, rejections, Duration.ofHours(24));
+
+        assertThatThrownBy(() -> feeds.render(both.token())).isInstanceOf(LibrusException.ServiceUnavailable.class)
+                .hasMessage("Calendar temporarily unavailable");
+        assertThat(feeds.render(other.token())).get(InstanceOfAssertFactories.STRING).contains("BEGIN:VEVENT");
+    }
+
+    @Test
     void lastGoodCalendarDrawnForAnotherSelectionIsNotServed() {
         CalendarFeed feed = feedRepository.save(new CalendarFeed(UUID.randomUUID().toString(), "Zmieniany",
                 SecretTokens.newToken(), Set.of("1234567u"), Set.of(EntryType.EVENT), Instant.now()));

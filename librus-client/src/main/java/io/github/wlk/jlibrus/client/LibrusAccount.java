@@ -63,6 +63,16 @@ public final class LibrusAccount {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SynergiaSession session;
+    private static final String TIMETABLES = "Timetables";
+    private static final String EVENTS = "HomeWorks";
+    private static final String HOMEWORK = "HomeWorkAssignments";
+    private static final String PARENT_MEETINGS = "ParentTeacherConferences";
+    private static final String SCHOOL_FREE_DAYS = "SchoolFreeDays";
+    private static final String TEACHER_ABSENCES = "TeacherFreeDays";
+    /** The modules a calendar is drawn from. */
+    private static final List<String> CALENDAR_MODULES = List.of(TIMETABLES, EVENTS, HOMEWORK, PARENT_MEETINGS,
+            SCHOOL_FREE_DAYS, TEACHER_ABSENCES);
+
     private final Gateway gateway;
     private final MessagesClient messages;
     private final DescriptiveGradesReader descriptive;
@@ -160,31 +170,41 @@ public final class LibrusAccount {
         return RecordParser.luckyNumber(gateway.getOrMissing("LuckyNumbers"));
     }
 
+    /**
+     * Whether a calendar module (timetable, events, homework, meetings, free days, teacher absences) was read as
+     * empty because Librus refused it although it answered recently (see {@link Gateway#refusedAfterAnswering}).
+     * Then an empty calendar may only mean a stray refusal; a caller for whom that is destructive, such as a
+     * calendar feed whose subscribers delete what is missing, should not publish it.
+     */
+    public boolean calendarIncomplete() {
+        return CALENDAR_MODULES.stream().anyMatch(gateway::refusedAfterAnswering);
+    }
+
     /** Lessons of the week containing {@code day}; empty when the timetable is not published. */
     public List<TimetableEntry> timetable(LocalDate day) {
         LocalDate monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        return TimetableParser.week(gateway.getOrMissing("Timetables?weekStart=" + monday));
+        return TimetableParser.week(gateway.getOrMissing(TIMETABLES + "?weekStart=" + monday));
     }
 
     /** Calendar ("terminarz"): tests, quizzes, trips and other events. */
     public List<CalendarEvent> events() {
-        return CalendarParser.events(gateway.getOrMissing("HomeWorks"));
+        return CalendarParser.events(gateway.getOrMissing(EVENTS));
     }
 
     public List<Homework> homework() {
-        return CalendarParser.homework(gateway.getOrMissing("HomeWorkAssignments"));
+        return CalendarParser.homework(gateway.getOrMissing(HOMEWORK));
     }
 
     public List<ParentMeeting> parentMeetings() {
-        return CalendarParser.parentMeetings(gateway.getOrMissing("ParentTeacherConferences"));
+        return CalendarParser.parentMeetings(gateway.getOrMissing(PARENT_MEETINGS));
     }
 
     public List<FreeDay> schoolFreeDays() {
-        return CalendarParser.schoolFreeDays(gateway.getOrMissing("SchoolFreeDays"));
+        return CalendarParser.schoolFreeDays(gateway.getOrMissing(SCHOOL_FREE_DAYS));
     }
 
     public List<TeacherAbsence> teacherAbsences() {
-        return CalendarParser.teacherAbsences(gateway.getOrMissing("TeacherFreeDays"));
+        return CalendarParser.teacherAbsences(gateway.getOrMissing(TEACHER_ABSENCES));
     }
 
     /** Absence justifications the parent submitted, newest first, with the school's decision. */

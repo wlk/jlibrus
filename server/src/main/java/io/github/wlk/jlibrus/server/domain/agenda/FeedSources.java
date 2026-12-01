@@ -49,6 +49,15 @@ public final class FeedSources {
     }
 
     /**
+     * The child whose agenda was read while Librus refused a calendar module that answered recently: what was read
+     * may miss events, and drawing it would delete them from every subscribed calendar. Temporary: the module
+     * answers again, or stays away long enough to count as switched off.
+     */
+    public static Failed incomplete(String childId) {
+        return new Failed(childId, true, "a calendar module that answered recently was refused");
+    }
+
+    /**
      * The child whose agenda failed with an error the server did not expect (a bug, an answer it cannot read).
      * Temporary: a fix or a change at Librus makes it readable again, and leaving it out would delete its events.
      * Only the kind of error is kept; its message may quote Librus data.

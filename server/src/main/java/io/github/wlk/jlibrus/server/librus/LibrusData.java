@@ -53,6 +53,14 @@ public class LibrusData {
                 index(a.eventCategories(), c -> c.id()), index(a.noteCategories(), c -> c.id()));
     }
 
+    /**
+     * Whether the child's calendar was last read while Librus refused one of its modules that answered recently
+     * (see {@link LibrusAccount#calendarIncomplete()}). Never cached: it describes the latest real read.
+     */
+    public boolean calendarIncomplete(String childId) {
+        return children.account(childId).calendarIncomplete();
+    }
+
     @CacheResult(cacheName = RECORDS)
     public StudentRecords records(@CacheKey String childId) {
         LibrusAccount a = children.account(childId);

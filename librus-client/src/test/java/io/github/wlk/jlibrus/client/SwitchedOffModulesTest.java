@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Modules a school may switch off read as empty; core resources still fail loudly. A module that answered
- * recently is not taken as switched off by one refusal.
+ * Modules a school may switch off read as empty; core resources still fail loudly. A calendar module that
+ * answered recently and is refused now also marks the calendar as incomplete.
  */
 class SwitchedOffModulesTest {
 
@@ -59,7 +59,7 @@ class SwitchedOffModulesTest {
     }
 
     @Test
-    void moduleThatAnsweredRecentlyIsTemporarilyUnavailableUntilItStaysAwayForADay() {
+    void refusalOfACalendarModuleThatAnsweredRecentlyReadsAsEmptyButMarksTheCalendarIncomplete() {
         AtomicInteger status = new AtomicInteger(200);
         AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-11-25T08:00:00Z"));
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t; Path=/")
@@ -67,30 +67,42 @@ class SwitchedOffModulesTest {
         LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
                 .endpoints(LibrusEndpoints.singleHost(server.base())).clock(new SettableClock(now)).build();
         assertThat(account.events()).isEmpty();
+        assertThat(account.calendarIncomplete()).isFalse();
 
         status.set(404);
         now.set(now.get().plus(Duration.ofHours(23)));
-        assertThatThrownBy(account::events).isInstanceOf(LibrusException.ServiceUnavailable.class)
-                .hasMessageContaining("HomeWorks");
+        assertThat(account.events()).as("a refusal never fails the read").isEmpty();
+        assertThat(account.calendarIncomplete()).as("answered a day ago at most: maybe a stray refusal").isTrue();
 
         now.set(now.get().plus(Duration.ofHours(1)));
-        assertThat(account.events()).as("away for a whole day: switched off").isEmpty();
+        assertThat(account.calendarIncomplete()).as("away for a whole day: switched off").isFalse();
+
+        now.set(now.get().minus(Duration.ofHours(1)));
+        status.set(200);
+        assertThat(account.events()).isEmpty();
+        assertThat(account.calendarIncomplete()).as("it answers again").isFalse();
     }
 
     @Test
-    void refusalsOfOneModuleDoNotTouchAnotherAndQueriesShareTheirModule() {
-        AtomicInteger timetables = new AtomicInteger(200);
+    void onlyCalendarModulesThatAnsweredBeforeMakeTheCalendarIncomplete() {
+        AtomicInteger status = new AtomicInteger(200);
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t; Path=/")
-                .on("/gateway/api/2.0/Timetables", s -> Reply.json(timetables.get(), "{\"Timetable\":{}}"));
+                .on("/gateway/api/2.0/Notes", s -> Reply.json(status.get(), "{\"Notes\":[]}"))
+                .on("/gateway/api/2.0/Timetables", s -> Reply.json(status.get(), "{\"Timetable\":{}}"));
         LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
                 .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+        assertThat(account.notes()).isEmpty();
+        assertThat(account.events()).as("HomeWorks never answered: switched off").isEmpty();
+
+        status.set(403);
+        assertThat(account.notes()).isEmpty();
+        assertThat(account.calendarIncomplete()).as("notes are not on the calendar").isFalse();
+
+        status.set(200);
         assertThat(account.timetable(LocalDate.of(2026, 11, 25))).isEmpty();
-
-        timetables.set(403);
-
-        assertThat(account.events()).as("never answered: switched off").isEmpty();
-        assertThatThrownBy(() -> account.timetable(LocalDate.of(2026, 12, 2))).as("another week, same module")
-                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        status.set(403);
+        assertThat(account.timetable(LocalDate.of(2026, 12, 2))).as("another week, same module").isEmpty();
+        assertThat(account.calendarIncomplete()).isTrue();
     }
 
     private static final class SettableClock extends Clock {

@@ -126,6 +126,11 @@ public class ChildService {
         return data.timetable(id, day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
     }
 
+    /** Whether the agenda may miss items because Librus refused a calendar module that answered recently. */
+    public boolean calendarIncomplete(String id) {
+        return data.calendarIncomplete(id);
+    }
+
     /** Agenda items overlapping {@code [from, to]}; lessons only near today. */
     public List<AgendaItem> agenda(String id, LocalDate from, LocalDate to) {
         LocalDate today = context.today();
