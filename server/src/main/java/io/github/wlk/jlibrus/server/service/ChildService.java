@@ -11,6 +11,8 @@ import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
+import io.github.wlk.jlibrus.server.domain.view.Dashboard;
+import io.github.wlk.jlibrus.server.domain.view.FamilyDashboard;
 import io.github.wlk.jlibrus.server.domain.view.GradeViews;
 import io.github.wlk.jlibrus.server.domain.view.RecordViews;
 import io.github.wlk.jlibrus.server.librus.Children;
@@ -26,6 +28,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Read side for the UI: combines cached Librus data into display models. */
@@ -36,12 +39,10 @@ public class ChildService {
     /** Timetable weeks are fetched only near today to bound Librus calls. */
     private static final int TIMETABLE_DAYS_BACK = 7;
     private static final int TIMETABLE_DAYS_AHEAD = 21;
-
-    /** The home screen of one child. */
-    public record Dashboard(ChildView child, LocalDate today, LocalDate lessonsDay, List<RecordViews.LessonView> lessons,
-                            List<RecordViews.AgendaView> upcoming, LuckyNumber luckyNumber, Integer unreadMessages,
-                            List<TimelineEntry> recent) {
-    }
+    /** Recent changes a dashboard shows: of one child, or of every child together. */
+    private static final int RECENT_LIMIT = 15;
+    /** The reason shown for a child the server could not build, instead of the error's own message. */
+    static final String UNEXPECTED = "Unexpected error";
 
     private final Children children;
     private final LibrusData data;
@@ -77,14 +78,23 @@ public class ChildService {
     }
 
     private ChildView childOrFallback(String id) {
+        return readOr(id, "details", this::child, reason -> ChildView.unreadable(id, children.label(id)));
+    }
+
+    /**
+     * What {@code read} gives for the child, else what {@code failed} makes of the reason: the Librus failure's
+     * message, or {@link #UNEXPECTED} for an error the server did not expect (its message may quote Librus data).
+     */
+    private <T> T readOr(String id, String what, Function<String, T> read, Function<String, T> failed) {
         try {
-            return child(id);
+            return read.apply(id);
         } catch (LibrusException e) {
-            LOG.warnf("Cannot read details of %s: %s", id, e.getMessage());
+            LOG.warnf("Cannot read %s of %s: %s", what, id, e.getMessage());
+            return failed.apply(e.getMessage());
         } catch (RuntimeException e) {
-            LOG.errorf(e, "Cannot build details of %s", id);
+            LOG.errorf(e, "Cannot build %s of %s", what, id);
+            return failed.apply(UNEXPECTED);
         }
-        return ChildView.unreadable(id, children.label(id));
     }
 
     public ChildView child(String id) {
@@ -92,7 +102,24 @@ public class ChildService {
     }
 
     public Dashboard dashboard(String id) {
+        return dashboard(id, context.today());
+    }
+
+    /**
+     * Every child's dashboard on one screen, in configuration order. A child whose dashboard cannot be read is
+     * shown with the reason, so one broken account never hides the others.
+     */
+    public FamilyDashboard family() {
         LocalDate today = context.today();
+        return FamilyDashboard.combine(today, ids().stream().map(id -> source(id, today)).toList(), RECENT_LIMIT);
+    }
+
+    private FamilyDashboard.Source source(String id, LocalDate today) {
+        return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, today)),
+                reason -> new FamilyDashboard.Failed(childOrFallback(id), reason));
+    }
+
+    private Dashboard dashboard(String id, LocalDate today) {
         LocalDate lessonsDay = nextSchoolDay(id, today);
         List<RecordViews.LessonView> lessons = RecordViews.lessons(data.directory(id),
                 week(id, lessonsDay).stream().filter(l -> l.date().equals(lessonsDay)).toList());
@@ -100,7 +127,7 @@ public class ChildService {
                 .filter(i -> i.type() != EntryType.LESSON).map(RecordViews::agenda).toList();
         LuckyNumber lucky = data.records(id).luckyNumber().filter(l -> !l.day().isBefore(today)).orElse(null);
         return new Dashboard(child(id), today, lessonsDay, lessons, upcoming, lucky, unread(id),
-                timeline.findRecent(id, context.modules().types(), 15));
+                timeline.findRecent(id, context.modules().types(), RECENT_LIMIT));
     }
 
     /** Unread inbox messages; null when unknown or when the messages module is switched off. */

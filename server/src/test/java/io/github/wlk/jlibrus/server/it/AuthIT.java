@@ -16,6 +16,7 @@ class AuthIT {
     @Test
     void apiRequiresLogin() {
         RestAssured.get("/api/children").then().statusCode(401);
+        RestAssured.get("/api/dashboard").then().statusCode(401);
         RestAssured.get("/api/auth/me").then().statusCode(401);
     }
 

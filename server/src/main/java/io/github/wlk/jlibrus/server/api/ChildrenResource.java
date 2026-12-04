@@ -4,6 +4,7 @@ import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
+import io.github.wlk.jlibrus.server.domain.view.Dashboard;
 import io.github.wlk.jlibrus.server.domain.view.GradeViews;
 import io.github.wlk.jlibrus.server.domain.view.RecordViews;
 import io.github.wlk.jlibrus.server.service.ChildService;
@@ -47,7 +48,7 @@ public class ChildrenResource {
 
     @GET
     @Path("/{id}/dashboard")
-    public ChildService.Dashboard dashboard(@PathParam("id") String id) {
+    public Dashboard dashboard(@PathParam("id") String id) {
         return children.dashboard(id);
     }
 

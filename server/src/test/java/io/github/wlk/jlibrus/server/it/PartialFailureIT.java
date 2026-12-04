@@ -60,6 +60,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -151,6 +152,17 @@ class PartialFailureIT {
                 .body("[0].className", notNullValue())
                 .body("[2].name", equalTo("Zosia"))
                 .body("[2].className", nullValue());
+    }
+
+    @Test
+    void childWithFailingLoginIsShownWithTheReasonOnTheFamilyDashboardBesideTheOthers() {
+        Session.as(cookie).get("/api/dashboard").then().statusCode(200)
+                .body("children.child.id", contains("1234567u", "7654321u", "1111111u"))
+                .body("children[0].error", nullValue())
+                .body("children[0].lessonsDay", notNullValue())
+                .body("children[2].child.name", equalTo("Zosia"))
+                .body("children[2].error", notNullValue())
+                .body("upcoming.childId", not(hasItem("1111111u")));
     }
 
     @Test

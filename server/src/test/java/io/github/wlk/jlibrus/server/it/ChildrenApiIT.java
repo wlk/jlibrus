@@ -9,13 +9,16 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 
 /** The read API end-to-end: server -> librus-client -> mock Librus. */
 @QuarkusTest
@@ -48,6 +51,18 @@ class ChildrenApiIT {
                 .body("child.name", equalTo("Ola Kowalska"))
                 .body("upcoming", not(empty()))
                 .body("unreadMessages", notNullValue());
+    }
+
+    @Test
+    void familyDashboardShowsEveryChildTogether() {
+        Session.as(cookie).get("/api/dashboard").then().statusCode(200)
+                .body("today", notNullValue())
+                .body("children.child.id", contains("1234567u", "7654321u"))
+                .body("children.child.name", contains("Ola Kowalska", "Janek"))
+                .body("children.error", everyItem(nullValue()))
+                .body("children[0].luckyNumber", notNullValue())
+                .body("upcoming.childId", hasItem("1234567u"))
+                .body("upcoming[0].item.title", notNullValue());
     }
 
     @Test

@@ -1,9 +1,11 @@
 package io.github.wlk.jlibrus.server.service;
 
+import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
+import io.github.wlk.jlibrus.server.domain.view.FamilyDashboard;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.github.wlk.jlibrus.server.librus.LibrusSettings;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class ChildServiceTest {
 
@@ -49,6 +52,28 @@ class ChildServiceTest {
         assertThat(service.list()).containsExactly(
                 new ChildView("1111111u", "Ala", null, null),
                 new ChildView("2222222u", "2222222u", null, null));
+    }
+
+    @Test
+    void childWhoseDashboardCannotBeBuiltIsShownWithoutLeakingTheError() {
+        LibrusData unreadable = new LibrusData(children, null, EnabledModules.all()) {
+            @Override
+            public Directory directory(String childId) {
+                throw new IllegalStateException("Duplicate subject id in " + childId);
+            }
+
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                return List.of();
+            }
+        };
+        ChildService service = new ChildService(children, unreadable, null,
+                new AppContext(Clock.systemUTC(), ZoneId.of("Europe/Warsaw"), Locale.ROOT, null, EnabledModules.all()));
+
+        assertThat(service.family().children()).extracting(FamilyDashboard.ChildDay::child, FamilyDashboard.ChildDay::error)
+                .containsExactly(
+                        tuple(new ChildView("1111111u", "Ala", null, null), "Unexpected error"),
+                        tuple(new ChildView("2222222u", "2222222u", null, null), "Unexpected error"));
     }
 
     @Test
