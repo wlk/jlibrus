@@ -7,6 +7,7 @@ import { action, entryTypes, typeLabel } from './common.js';
 const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'];
 // Each language named in itself, so it can be found whatever the current one is.
 const LANGUAGES = [['pl', 'Polski'], ['en', 'English']];
+const LAYOUTS = ['combined', 'per_child'];
 
 export async function render(container) {
   const [feeds, subscriptions, types, schedule] = await Promise.all([
@@ -15,6 +16,7 @@ export async function render(container) {
   mount(container,
     h('h1', {}, t('settings')),
     languageCard(),
+    dashboardCard(),
     h('div', { class: 'card' },
       h('h2', {}, t('feeds')),
       h('p', { class: 'muted small' }, t('feedHelp')),
@@ -33,26 +35,41 @@ export async function render(container) {
       h('button', { class: 'secondary', on: { click: refresh } }, t('refresh'))));
 }
 
-// The language is stored on the server first, so every device shows it; only then is it shown here.
 function languageCard() {
-  const select = h('select', { id: 'language', on: { change: () => saveLanguage(select) } },
-    LANGUAGES.map(([code, name]) => h('option', { value: code, selected: code === lang() }, name)));
+  return preferenceCard('language', t('language'), t('languageHelp'), LANGUAGES, lang, chooseLang);
+}
+
+function dashboardCard() {
+  return preferenceCard('dashboard', t('dashboardLayout'), t('dashboardLayoutHelp'),
+    LAYOUTS.map((layout) => [layout, t('layout_' + layout)]), () => state.dashboard, (layout) => {
+      state.dashboard = layout;
+      toast(t('saved'));
+    });
+}
+
+// A choice of /api/preferences: options are [value, label], shown() is the value in use, show(value) uses a new one.
+// It is stored on the server first, so every device shows it; only then is it used here. A refused save puts the
+// select back.
+function preferenceCard(name, title, help, options, shown, show) {
+  const id = 'preference-' + name;
+  const select = h('select', { id, on: { change: () => savePreference(select, name, shown, show) } },
+    options.map(([value, label]) => h('option', { value, selected: value === shown() }, label)));
   return h('div', { class: 'card' },
-    h('h2', {}, h('label', { for: 'language' }, t('language'))),
-    h('p', { class: 'muted small' }, t('languageHelp')),
+    h('h2', {}, h('label', { for: id }, title)),
+    h('p', { class: 'muted small' }, help),
     select);
 }
 
-function saveLanguage(select) {
-  const language = select.value;
+function savePreference(select, name, shown, show) {
+  const value = select.value;
   return action(select, async () => {
     try {
-      await api.put('/api/preferences', { language });
+      await api.put('/api/preferences', { [name]: value });
     } catch (error) {
-      select.value = lang();
+      select.value = shown();
       throw error;
     }
-    chooseLang(language);
+    show(value);
   });
 }
 

@@ -43,9 +43,11 @@ export function when(item) {
   return `${fmtDate(item.start)} ${fmtTime(item.startTime)}–${fmtTime(item.endTime)}`;
 }
 
-export function agendaItem(item, lang) {
+// One coming item; childName, when given, names the child it is for (on a screen of several children).
+export function agendaItem(item, lang, childName = null) {
   return h('li', {},
     h('div', { class: 'row' },
+      childName ? h('span', { class: 'chip child' }, childName) : null,
       h('span', { class: 'chip ' + (TYPE_CLASS[item.type] || '') }, typeLabel(item.type, lang)),
       h('strong', {}, item.title),
       h('span', { class: 'spacer' }),

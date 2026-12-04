@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.equalTo;
 class PreferencesIT {
 
     private static final String LANGUAGE_KEY = "ui.language";
+    private static final String DASHBOARD_KEY = "ui.dashboard";
 
     @Inject
     SettingRepository settings;
@@ -27,12 +28,14 @@ class PreferencesIT {
     @BeforeEach
     void setUp() {
         settings.remove(LANGUAGE_KEY);
+        settings.remove(DASHBOARD_KEY);
         cookie = Session.login();
     }
 
     @AfterEach
     void tearDown() {
         settings.remove(LANGUAGE_KEY);
+        settings.remove(DASHBOARD_KEY);
     }
 
     @Test
@@ -77,5 +80,50 @@ class PreferencesIT {
         settings.put(LANGUAGE_KEY, "klingon");
 
         Session.as(cookie).get("/api/preferences").then().statusCode(200).body("language", equalTo("pl"));
+    }
+
+    @Test
+    void dashboardShowsEveryChildTogetherUntilChosen() {
+        Session.as(cookie).get("/api/preferences").then().statusCode(200).body("dashboard", equalTo("combined"));
+    }
+
+    @Test
+    void aChosenDashboardLayoutIsWhatEveryDeviceGetsAndLeavesTheLanguageAlone() {
+        Session.as(cookie).contentType("application/json").body(Map.of("language", "en"))
+                .put("/api/preferences").then().statusCode(200);
+
+        Session.as(cookie).contentType("application/json").body(Map.of("dashboard", "PER_CHILD"))
+                .put("/api/preferences").then().statusCode(200)
+                .body("dashboard", equalTo("per_child")).body("language", equalTo("en"));
+
+        String otherDevice = Session.login();
+        Session.as(otherDevice).get("/api/preferences").then().statusCode(200)
+                .body("dashboard", equalTo("per_child")).body("language", equalTo("en"));
+    }
+
+    @Test
+    void choosingALanguageLeavesTheDashboardLayoutAlone() {
+        Session.as(cookie).contentType("application/json").body(Map.of("dashboard", "per_child"))
+                .put("/api/preferences").then().statusCode(200);
+
+        Session.as(cookie).contentType("application/json").body(Map.of("language", "en"))
+                .put("/api/preferences").then().statusCode(200)
+                .body("language", equalTo("en")).body("dashboard", equalTo("per_child"));
+    }
+
+    @Test
+    void anUnknownLayoutIsRefusedAndNothingChangesNotEvenAValidLanguageSentWithIt() {
+        Session.as(cookie).contentType("application/json").body(Map.of("language", "en", "dashboard", "split"))
+                .put("/api/preferences").then().statusCode(400).body("error", equalTo("invalid_request"));
+
+        Session.as(cookie).get("/api/preferences").then().statusCode(200)
+                .body("language", equalTo("pl")).body("dashboard", equalTo("combined"));
+    }
+
+    @Test
+    void anUnreadableStoredLayoutReadsAsTheDefault() {
+        settings.put(DASHBOARD_KEY, "sideways");
+
+        Session.as(cookie).get("/api/preferences").then().statusCode(200).body("dashboard", equalTo("combined"));
     }
 }

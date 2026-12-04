@@ -2,7 +2,7 @@
 import { api, logout, setUnauthorizedHandler } from './api.js';
 import { h, mount, toast } from './dom.js';
 import { applyStaticLabels, lang, onLangChosen, setLang, t } from './i18n.js';
-import { state, restoreChild, selectChild } from './state.js';
+import { dashboardPerChild, state, restoreChild, selectChild } from './state.js';
 import { currentRoute, renderRoute, routes, supersedeRender } from './router.js';
 import { renderLogin } from './views/login.js';
 import { forgetEntryTypes } from './views/common.js';
@@ -64,10 +64,12 @@ async function onLogout(event) {
   showLogin();
 }
 
+// Also rebuilt on every route change: the combined dashboard shows every child, so the switcher is hidden there, and
+// a link of that dashboard may have picked another child.
 function buildChildSelect() {
   mount(childSelect, state.children.map((c) =>
     h('option', { value: c.id, selected: c.id === state.childId }, c.className ? `${c.name} (${c.className})` : c.name)));
-  childSelect.hidden = state.children.length < 2;
+  childSelect.hidden = state.children.length < 2 || (currentRoute().name === 'dashboard' && !dashboardPerChild());
 }
 
 async function start() {
@@ -88,7 +90,7 @@ async function start() {
     // the session ended between the requests: the login screen is already up
     return;
   }
-  showLanguage(preferences);
+  showPreferences(preferences);
   topbar.hidden = false;
   nav.hidden = false;
   // modules unknown (no answer): nothing is hidden, a switched-off screen then says so when opened
@@ -108,12 +110,14 @@ async function start() {
   renderRoute(main);
 }
 
-// The language chosen in settings, shown before anything of the session is drawn. Without an answer this browser's
-// copy stays (the worker keeps no older copy of it, see sw.js).
-function showLanguage(preferences) {
+// The language and dashboard layout chosen in settings, shown before anything of the session is drawn. Without an
+// answer this browser's copy of the language stays and the dashboard shows every child (the worker keeps no older
+// copy of the preferences, see sw.js).
+function showPreferences(preferences) {
   if (preferences.status === 'fulfilled') {
     setLang(preferences.value.language);
     applyStaticLabels();
+    state.dashboard = preferences.value.dashboard;
   }
 }
 
@@ -151,6 +155,7 @@ menuToggle.addEventListener('click', () => {
 });
 
 window.addEventListener('hashchange', () => {
+  buildChildSelect();
   buildNav();
   closeMenuOnMobile();
   renderRoute(main);
