@@ -179,6 +179,14 @@ class MockLibrusTest {
     }
 
     @Test
+    void actionsAnswerOnlyToPost() {
+        browser.login("1234567u", "demo");
+
+        assertThat(browser.get("/gateway/api/2.0/SchoolNotices/MarkAsRead/x").statusCode()).isEqualTo(404);
+        assertThat(browser.get("/gateway/api/2.0/" + GatewayHandler.PARTIAL_GRADES + "LID-1").statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void aSwitchedOffModuleIsRefusedUntilSwitchedOnAgain() {
         browser.login("1234567u", "demo");
         mock.state().switchOff("Attendances", "Attendances/Types");

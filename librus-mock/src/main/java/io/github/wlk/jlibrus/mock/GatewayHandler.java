@@ -75,44 +75,51 @@ final class GatewayHandler {
         this.state = state;
     }
 
+    /** One JSON answer of the gateway. */
+    private record Answer(int status, String json) {
+        static Answer ok(String json) {
+            return new Answer(200, json);
+        }
+    }
+
     void handle(MockExchange ex) {
         Optional<MockAccount> account = ex.cookie("oauth_token").flatMap(state::tokenLogin).flatMap(state::account);
-        if (account.isEmpty()) {
-            ex.json(401, EXPIRED);
-            return;
-        }
+        Answer answer = account.map(a -> answer(ex, a)).orElse(new Answer(401, EXPIRED));
+        ex.json(answer.status(), answer.json());
+    }
+
+    private Answer answer(MockExchange ex, MockAccount account) {
         String resource = ex.path().substring(PREFIX.length());
         if (state.switchedOff(resource)) {
-            ex.json(403, ACCESS_DENIED);
-        } else if (!answeredSpecially(ex, account.get(), resource)) {
-            answerResource(ex, account.get(), resource);
+            return new Answer(403, ACCESS_DENIED);
         }
+        return special(ex.method(), account, resource).orElseGet(() -> fromTable(ex, account, resource));
     }
 
-    /** Actions and account lookups outside the plain resource table; false when the resource is not one of them. */
-    private boolean answeredSpecially(MockExchange ex, MockAccount account, String resource) {
-        boolean post = "POST".equals(ex.method());
+    /** Actions and account lookups outside the plain resource table; empty when the resource is not one of them. */
+    private Optional<Answer> special(String method, MockAccount account, String resource) {
+        boolean post = "POST".equals(method);
         if (post && resource.startsWith("SchoolNotices/MarkAsRead/")) {
-            ex.json(200, "{\"Status\":\"Ok\"}");
-        } else if (post && resource.startsWith(PARTIAL_GRADES)) {
-            ex.json(200, new StudentExtras(account, today()).partialGrades().toString());
-        } else if ("Auth/TokenInfo".equals(resource)) {
-            ex.json(200, "{\"UserIdentifier\":\"LID-" + account.seed() + "\",\"UserType\":5}");
-        } else if (resource.startsWith("Auth/UserInfo/")) {
-            ex.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"LID-STUDENT-" + account.seed() + "\"}");
-        } else {
-            return false;
+            return Optional.of(Answer.ok("{\"Status\":\"Ok\"}"));
         }
-        return true;
+        if (post && resource.startsWith(PARTIAL_GRADES)) {
+            return Optional.of(Answer.ok(new StudentExtras(account, today()).partialGrades().toString()));
+        }
+        if ("Auth/TokenInfo".equals(resource)) {
+            return Optional.of(Answer.ok("{\"UserIdentifier\":\"LID-" + account.seed() + "\",\"UserType\":5}"));
+        }
+        if (resource.startsWith("Auth/UserInfo/")) {
+            return Optional.of(Answer.ok("{\"IdentifierOfStudentAssignedWithUser\":\"LID-STUDENT-" + account.seed() + "\"}"));
+        }
+        return Optional.empty();
     }
 
-    private void answerResource(MockExchange ex, MockAccount account, String resource) {
+    private Answer fromTable(MockExchange ex, MockAccount account, String resource) {
         Function<Context, JsonNode> producer = RESOURCES.get(resource);
         if (producer == null) {
-            ex.json(404, "{\"Status\":\"Error\",\"Code\":\"Resource not found\"}");
-            return;
+            return new Answer(404, "{\"Status\":\"Error\",\"Code\":\"Resource not found\"}");
         }
-        ex.json(200, producer.apply(new Context(account, today(), ex.query())).toString());
+        return Answer.ok(producer.apply(new Context(account, today(), ex.query())).toString());
     }
 
     private LocalDate today() {
