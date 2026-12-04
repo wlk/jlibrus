@@ -1,7 +1,8 @@
-// UI texts. Polish is the default; the choice is remembered per browser.
+// UI texts. Polish is the default. The language is chosen in settings and stored on the server, the same on every
+// device; this browser keeps a copy so the login screen and the first paint already use it.
 const DICT = {
   pl: {
-    menu: 'Menu', child: 'Dziecko', language: 'Język',
+    menu: 'Menu', child: 'Dziecko', language: 'Język', languageHelp: 'Język aplikacji na wszystkich urządzeniach.',
     login: 'Zaloguj', username: 'Użytkownik', password: 'Hasło', loginFailed: 'Nieprawidłowy login lub hasło (lub zbyt wiele prób).',
     logout: 'Wyloguj',
     dashboard: 'Pulpit', grades: 'Oceny', attendance: 'Frekwencja', timetable: 'Plan lekcji', calendar: 'Terminarz',
@@ -35,7 +36,7 @@ const DICT = {
     justifiedAbsences: 'usprawiedliwionych nieobecności', sentOn: 'wysłane'
   },
   en: {
-    menu: 'Menu', child: 'Child', language: 'Language',
+    menu: 'Menu', child: 'Child', language: 'Language', languageHelp: 'Language of the app on every device.',
     login: 'Sign in', username: 'User name', password: 'Password', loginFailed: 'Wrong user name or password (or too many attempts).',
     logout: 'Sign out',
     dashboard: 'Dashboard', grades: 'Grades', attendance: 'Attendance', timetable: 'Timetable', calendar: 'Calendar',
@@ -71,6 +72,7 @@ const DICT = {
 };
 
 const STORAGE_KEY = 'jlibrus.lang';
+const chosen = new EventTarget();
 let current = readStored() || 'pl';
 
 function readStored() {
@@ -86,6 +88,7 @@ export function lang() {
   return current;
 }
 
+// Shows the language on this page and keeps the copy; listeners are not told (see chooseLang).
 export function setLang(value) {
   current = value === 'en' ? 'en' : 'pl';
   try {
@@ -94,6 +97,16 @@ export function setLang(value) {
     // private mode: keep the choice for this page only
   }
   document.documentElement.lang = current;
+}
+
+// Shows a language the user has just chosen (and the server stored), then tells the listeners to redraw.
+export function chooseLang(value) {
+  setLang(value);
+  chosen.dispatchEvent(new Event('chosen'));
+}
+
+export function onLangChosen(listener) {
+  chosen.addEventListener('chosen', listener);
 }
 
 export function t(key) {

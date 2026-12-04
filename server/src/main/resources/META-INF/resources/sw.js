@@ -1,5 +1,5 @@
 // Service worker: app shell offline, last API answers available offline (read-only), nothing else cached.
-const VERSION = 'jlibrus-v8';
+const VERSION = 'jlibrus-v9';
 const SHELL = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest',
   '/js/app.js', '/js/api.js', '/js/dom.js', '/js/i18n.js', '/js/state.js', '/js/router.js',
@@ -28,7 +28,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
-  if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/ical/') || url.pathname.startsWith('/q/')) {
+  // Preferences are not kept either: an offline start stops at /api/auth anyway, and an old copy would undo a choice
+  // made on this device since.
+  if (url.pathname.startsWith('/api/auth') || url.pathname === '/api/preferences' || url.pathname.startsWith('/ical/')
+    || url.pathname.startsWith('/q/')) {
     return;
   }
   if (url.pathname.startsWith('/api/')) {

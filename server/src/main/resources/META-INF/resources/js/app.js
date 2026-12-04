@@ -1,7 +1,7 @@
 // Bootstrap: language, login state, child switcher, navigation and routing.
 import { api, logout, setUnauthorizedHandler } from './api.js';
 import { h, mount, toast } from './dom.js';
-import { applyStaticLabels, lang, setLang, t } from './i18n.js';
+import { applyStaticLabels, lang, onLangChosen, setLang, t } from './i18n.js';
 import { state, restoreChild, selectChild } from './state.js';
 import { currentRoute, renderRoute, routes, supersedeRender } from './router.js';
 import { renderLogin } from './views/login.js';
@@ -11,7 +11,6 @@ const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 const topbar = document.getElementById('topbar');
 const childSelect = document.getElementById('child-select');
-const langSelect = document.getElementById('lang-select');
 const menuToggle = document.getElementById('menu-toggle');
 
 // Drops the offline API copies the service worker keeps: on the way out of a session (showLogin: logout, any 401)
@@ -83,13 +82,15 @@ async function start() {
     }
     return;
   }
-  topbar.hidden = false;
-  nav.hidden = false;
-  const [children, modules] = await Promise.allSettled([api.get('/api/children'), api.get('/api/modules')]);
-  if ([children, modules].some((r) => r.status === 'rejected' && r.reason.status === 401)) {
+  const [children, preferences, modules] = await Promise.allSettled(
+    [api.get('/api/children'), api.get('/api/preferences'), api.get('/api/modules')]);
+  if ([children, preferences, modules].some((r) => r.status === 'rejected' && r.reason.status === 401)) {
     // the session ended between the requests: the login screen is already up
     return;
   }
+  showLanguage(preferences);
+  topbar.hidden = false;
+  nav.hidden = false;
   // modules unknown (no answer): nothing is hidden, a switched-off screen then says so when opened
   state.modules = modules.status === 'fulfilled' ? modules.value : null;
   state.children = children.status === 'fulfilled' ? children.value : [];
@@ -107,6 +108,15 @@ async function start() {
   renderRoute(main);
 }
 
+// The language chosen in settings, shown before anything of the session is drawn. Without an answer this browser's
+// copy stays (the worker keeps no older copy of it, see sw.js).
+function showLanguage(preferences) {
+  if (preferences.status === 'fulfilled') {
+    setLang(preferences.value.language);
+    applyStaticLabels();
+  }
+}
+
 function closeMenuOnMobile() {
   if (window.matchMedia('(max-width: 760px)').matches) {
     nav.classList.add('closed');
@@ -115,14 +125,17 @@ function closeMenuOnMobile() {
 }
 
 setLang(lang());
-langSelect.value = lang();
 applyStaticLabels();
 setUnauthorizedHandler(showLogin);
 closeMenuOnMobile();
 
-langSelect.addEventListener('change', () => {
-  setLang(langSelect.value);
+// A save that answers after the session ended (Sign out while saving) leaves the login screen alone; the next start
+// reads the stored language anyway.
+onLangChosen(() => {
   applyStaticLabels();
+  if (topbar.hidden) {
+    return;
+  }
   buildNav();
   renderRoute(main);
 });
