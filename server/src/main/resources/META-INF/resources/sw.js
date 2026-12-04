@@ -28,7 +28,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
-  if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/ical/') || url.pathname.startsWith('/q/')) {
+  // Preferences are not kept either: an offline start stops at /api/auth anyway, and an old copy would undo a choice
+  // made on this device since.
+  if (url.pathname.startsWith('/api/auth') || url.pathname === '/api/preferences' || url.pathname.startsWith('/ical/')
+    || url.pathname.startsWith('/q/')) {
     return;
   }
   if (url.pathname.startsWith('/api/')) {

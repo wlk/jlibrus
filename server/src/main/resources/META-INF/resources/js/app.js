@@ -105,8 +105,8 @@ async function start() {
   renderRoute(main);
 }
 
-// The language chosen in settings, shown before anything of the session is drawn. Without an answer (offline with
-// nothing saved) this browser's copy stays.
+// The language chosen in settings, shown before anything of the session is drawn. Without an answer this browser's
+// copy stays (the worker keeps no older copy of it, see sw.js).
 function showLanguage(preferences) {
   if (preferences.status === 'fulfilled') {
     setLang(preferences.value.language);
@@ -126,8 +126,13 @@ applyStaticLabels();
 setUnauthorizedHandler(showLogin);
 closeMenuOnMobile();
 
+// A save that answers after the session ended (Sign out while saving) leaves the login screen alone; the next start
+// reads the stored language anyway.
 onLangChosen(() => {
   applyStaticLabels();
+  if (topbar.hidden) {
+    return;
+  }
   buildNav();
   renderRoute(main);
 });
