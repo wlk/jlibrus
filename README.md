@@ -133,7 +133,7 @@ A module that is off is **never read from Librus** and **appears nowhere**: not 
 | `LUCKY_NUMBER` | Szczęśliwy numerek | Lucky number |
 | `MESSAGES` | Wiadomości | Messages and the unread count |
 
-A screen disappears when all of its modules are off (Grades: `GRADES` and `DESCRIPTIVE_GRADES`; Attendance: `ATTENDANCE` and `JUSTIFICATIONS`; Behaviour: `NOTES` and `BEHAVIOUR`; Calendar: every module with dates); otherwise it shows only the parts that are on. Switching a module **back on** makes its existing entries count as new once, so the next e-mail summary lists them.
+A screen disappears when all of its modules are off (Grades: `GRADES` and `DESCRIPTIVE_GRADES`; Attendance: `ATTENDANCE` and `JUSTIFICATIONS`; Behaviour: `NOTES` and `BEHAVIOUR`; Calendar: every module with dates); otherwise it shows only the parts that are on. Switching a module **on later** - back on, or for the first time after jlibrus has synced without it - makes all its existing entries count as new once: the next e-mail summaries and the dashboard's "recent changes" list them (for grades, the whole school year so far). Decide which modules to use before the first start where you can.
 
 ## Using the library
 

@@ -9,7 +9,8 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 let typeLabels = null;
 let entryTypesLoad = null;
 
-// Entry types are a fixed server enum: fetched once per session; typeLabel reads the labels they carry.
+// Entry types of the Librus modules that are on (server configuration): fetched once per session, like the modules
+// themselves, so a changed configuration shows after the next start; typeLabel reads the labels they carry.
 export function entryTypes() {
   if (!entryTypesLoad) {
     const load = api.get('/api/entry-types').then((types) => {
