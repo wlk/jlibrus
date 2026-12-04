@@ -66,6 +66,17 @@ class EnabledModulesTest {
     }
 
     @Test
+    void savingKeepsTheStoredTypesNoFormShows() {
+        EnabledModules modules = EnabledModules.allExcept(List.of(LibrusModule.GRADES, LibrusModule.TIMETABLE));
+
+        assertThat(modules.keepingHidden(Set.of(EntryType.HOMEWORK),
+                Set.of(EntryType.GRADE, EntryType.LESSON, EntryType.EVENT)))
+                .containsExactly(EntryType.GRADE, EntryType.HOMEWORK, EntryType.LESSON);
+        assertThat(EnabledModules.all().keepingHidden(Set.of(EntryType.NOTE), Set.of(EntryType.GRADE)))
+                .containsExactly(EntryType.NOTE);
+    }
+
+    @Test
     void calendarModulesAreThoseWithDatedEntries() {
         assertThat(LibrusModule.calendarModules()).containsExactly(LibrusModule.TIMETABLE, LibrusModule.EVENTS,
                 LibrusModule.HOMEWORK, LibrusModule.PARENT_MEETINGS, LibrusModule.FREE_DAYS,

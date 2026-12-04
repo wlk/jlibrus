@@ -48,6 +48,17 @@ public record EnabledModules(List<LibrusModule> modules) {
         return types;
     }
 
+    /**
+     * The types to store when a selection is saved: those chosen, plus the stored types of switched-off modules.
+     * Forms offer only {@link #types()}, so without this a save would drop a choice the user cannot see.
+     */
+    public Set<EntryType> keepingHidden(Set<EntryType> chosen, Set<EntryType> stored) {
+        Set<EntryType> kept = EnumSet.noneOf(EntryType.class);
+        kept.addAll(chosen);
+        stored.stream().filter(type -> !shows(type)).forEach(kept::add);
+        return kept;
+    }
+
     /** Fails with {@link ModuleSwitchedOff} unless at least one of {@code candidates} is on. */
     public void require(Collection<LibrusModule> candidates) {
         if (!hasAny(candidates)) {

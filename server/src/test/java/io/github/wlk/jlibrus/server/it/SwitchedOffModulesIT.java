@@ -122,6 +122,33 @@ class SwitchedOffModulesIT {
     }
 
     @Test
+    void savingASubscriptionKeepsTheTypesOfSwitchedOffModules() {
+        String id = Session.as(cookie).contentType("application/json")
+                .body(Map.of("email", "mama@example.pl", "frequencies", List.of("DAILY"),
+                        "types", List.of("GRADE", "EVENT"), "childIds", List.of()))
+                .post("/api/subscriptions").then().statusCode(200).extract().path("id");
+
+        Session.as(cookie).contentType("application/json")
+                .body(Map.of("email", "babcia@example.pl", "frequencies", List.of("WEEKLY"),
+                        "types", List.of("HOMEWORK"), "childIds", List.of(), "enabled", true))
+                .put("/api/subscriptions/" + id).then().statusCode(200)
+                .body("email.value", equalTo("babcia@example.pl"))
+                .body("types", containsInAnyOrder("GRADE", "HOMEWORK"));
+    }
+
+    @Test
+    void aFeedOfOnlySwitchedOffTypesCanBeRenamedAndKeepsThem() {
+        String id = Session.as(cookie).contentType("application/json")
+                .body(Map.of("name", "Plan", "childIds", List.of(), "types", List.of("LESSON")))
+                .post("/api/feeds").then().statusCode(200).extract().path("id");
+
+        Session.as(cookie).contentType("application/json")
+                .body(Map.of("name", "Plan lekcji", "childIds", List.of(), "types", List.of()))
+                .put("/api/feeds/" + id).then().statusCode(200)
+                .body("name", equalTo("Plan lekcji")).body("types", containsInAnyOrder("LESSON"));
+    }
+
+    @Test
     void timelineAndSummariesLeaveOutEntriesOfSwitchedOffModules() {
         Session.as(cookie).post("/api/refresh").then().statusCode(200);
         Instant now = Instant.now();

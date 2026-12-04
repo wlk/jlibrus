@@ -88,7 +88,8 @@ public class FeedService {
         CalendarFeed current = get(id);
         // a saved feed starts without a last good copy, also when it is saved back to an earlier selection
         lastGood.remove(id);
-        return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(types), current.createdAt()));
+        Set<EntryType> kept = context.modules().keepingHidden(types, current.types());
+        return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(kept), current.createdAt()));
     }
 
     /** Invalidates the old URL immediately; subscribers must use the new one. */

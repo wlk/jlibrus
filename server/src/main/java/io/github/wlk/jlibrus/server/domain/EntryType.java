@@ -1,7 +1,6 @@
 package io.github.wlk.jlibrus.server.domain;
 
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -60,10 +59,10 @@ public enum EntryType {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /** Parses a comma-separated list; blank means "all types". Unknown names are rejected. */
+    /** Parses a comma-separated list; blank names are skipped, so a blank list means no type. Unknown names are rejected. */
     public static Set<EntryType> parseSet(String csv) {
-        if (csv == null || csv.isBlank()) {
-            return Set.copyOf(EnumSet.allOf(EntryType.class));
+        if (csv == null) {
+            return Set.of();
         }
         return Arrays.stream(csv.split(","))
                 .map(String::trim)

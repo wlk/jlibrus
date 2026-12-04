@@ -10,14 +10,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class EntryTypeTest {
 
     @Test
-    void blankCsvMeansAllTypes() {
-        assertThat(EntryType.parseSet(" ")).hasSize(EntryType.values().length);
-        assertThat(EntryType.parseSet(null)).hasSize(EntryType.values().length);
+    void blankCsvMeansNoType() {
+        assertThat(EntryType.parseSet(" ")).isEmpty();
+        assertThat(EntryType.parseSet(null)).isEmpty();
     }
 
     @Test
     void parsesCsvIgnoringCaseAndBlanks() {
-        assertThat(EntryType.parseSet("grade, homework,,")).containsExactlyInAnyOrder(EntryType.GRADE, EntryType.HOMEWORK);
+        assertThat(EntryType.parseSet("grade, ,homework,,")).containsExactlyInAnyOrder(EntryType.GRADE, EntryType.HOMEWORK);
     }
 
     @Test

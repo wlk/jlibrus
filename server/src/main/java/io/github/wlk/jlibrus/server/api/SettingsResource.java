@@ -199,7 +199,7 @@ public class SettingsResource {
     }
 
     static Set<EntryType> types(Set<String> raw) {
-        return raw == null ? Set.of() : EntryType.parseSet(String.join(",", raw));
+        return EntryType.parseSet(raw == null ? "" : String.join(",", raw));
     }
 
     static Set<String> ids(Set<String> raw) {
