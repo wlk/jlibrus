@@ -82,7 +82,7 @@ Every setting is an environment variable (see [`.env.example`](.env.example)).
 | `APP_USERNAME` / `APP_PASSWORD` | – (required) | The only login to the web app. |
 | `APP_SESSION_KEY` | random per start | 32+ characters; keeps sessions valid across restarts. |
 | `APP_SESSION_TIMEOUT` | `P14D` | Inactivity timeout of a session. Logging out revokes **all** sessions. |
-| `APP_LANGUAGE` | `pl` | Language of e-mails and calendar titles (`pl`/`en`). The UI language is chosen per browser. |
+| `APP_LANGUAGE` | `pl` | Language of e-mails and calendar titles (`pl`/`en`). The UI language is chosen in Settings, stored on the server and the same on every device (Polish until chosen). |
 | `APP_TIMEZONE` | `Europe/Warsaw` | School time zone. |
 | `APP_BEHIND_PROXY`, `APP_TRUSTED_PROXIES` | `false`, `127.0.0.1` | Honour `X-Forwarded-*` only from these proxies. |
 | `APP_LOGIN_MAX_FAILURES`, `APP_LOGIN_BLOCK_WINDOW` | `5`, `PT15M` | Login throttling per client (and 4x that globally). |

@@ -1,10 +1,12 @@
 import { api } from '../api.js';
 import { empty, h, mount, toast } from '../dom.js';
-import { lang, t } from '../i18n.js';
+import { chooseLang, lang, t } from '../i18n.js';
 import { state } from '../state.js';
 import { action, entryTypes, typeLabel } from './common.js';
 
 const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'];
+// Each language named in itself, so it can be found whatever the current one is.
+const LANGUAGES = [['pl', 'Polski'], ['en', 'English']];
 
 export async function render(container) {
   const [feeds, subscriptions, types, schedule] = await Promise.all([
@@ -12,6 +14,7 @@ export async function render(container) {
   const rerender = () => render(container);
   mount(container,
     h('h1', {}, t('settings')),
+    languageCard(),
     h('div', { class: 'card' },
       h('h2', {}, t('feeds')),
       h('p', { class: 'muted small' }, t('feedHelp')),
@@ -28,6 +31,29 @@ export async function render(container) {
       subscriptionForm(null, types, rerender)),
     h('div', { class: 'card' },
       h('button', { class: 'secondary', on: { click: refresh } }, t('refresh'))));
+}
+
+// The language is stored on the server first, so every device shows it; only then is it shown here.
+function languageCard() {
+  const select = h('select', { id: 'language', on: { change: () => saveLanguage(select) } },
+    LANGUAGES.map(([code, name]) => h('option', { value: code, selected: code === lang() }, name)));
+  return h('div', { class: 'card' },
+    h('h2', {}, h('label', { for: 'language' }, t('language'))),
+    h('p', { class: 'muted small' }, t('languageHelp')),
+    select);
+}
+
+function saveLanguage(select) {
+  const language = select.value;
+  return action(select, async () => {
+    try {
+      await api.put('/api/preferences', { language });
+    } catch (error) {
+      select.value = lang();
+      throw error;
+    }
+    chooseLang(language);
+  });
 }
 
 function refresh(event) {
