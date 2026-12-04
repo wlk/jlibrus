@@ -78,7 +78,12 @@ public class ChildService {
     }
 
     private ChildView childOrFallback(String id) {
-        return readOr(id, "details", this::child, reason -> ChildView.unreadable(id, children.label(id)));
+        return readOr(id, "details", this::child, reason -> unreadable(id));
+    }
+
+    /** The child named by its label or login, read without asking Librus (which just failed for it). */
+    private ChildView unreadable(String id) {
+        return ChildView.unreadable(id, children.label(id));
     }
 
     /**
@@ -114,9 +119,10 @@ public class ChildService {
         return FamilyDashboard.combine(today, ids().stream().map(id -> source(id, today)).toList(), RECENT_LIMIT);
     }
 
+    /** A child whose dashboard fails is not asked again for its details: during an outage each try waits. */
     private FamilyDashboard.Source source(String id, LocalDate today) {
         return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, today)),
-                reason -> new FamilyDashboard.Failed(childOrFallback(id), reason));
+                reason -> new FamilyDashboard.Failed(unreadable(id), reason));
     }
 
     private Dashboard dashboard(String id, LocalDate today) {

@@ -1,5 +1,6 @@
 package io.github.wlk.jlibrus.server.service;
 
+import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
@@ -52,6 +53,32 @@ class ChildServiceTest {
         assertThat(service.list()).containsExactly(
                 new ChildView("1111111u", "Ala", null, null),
                 new ChildView("2222222u", "2222222u", null, null));
+    }
+
+    @Test
+    void childWhoseLibrusFailsIsAskedOnceForTheFamilyDashboardAndShownWithTheReason() {
+        List<String> asked = new ArrayList<>();
+        LibrusData down = new LibrusData(children, null, EnabledModules.all()) {
+            @Override
+            public Directory directory(String childId) {
+                asked.add(childId);
+                throw new LibrusException.ServiceUnavailable("Librus timed out");
+            }
+
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                return List.of();
+            }
+        };
+        ChildService service = new ChildService(children, down, null,
+                new AppContext(Clock.systemUTC(), ZoneId.of("Europe/Warsaw"), Locale.ROOT, null, EnabledModules.all()));
+
+        assertThat(service.family().children()).extracting(FamilyDashboard.ChildDay::child, FamilyDashboard.ChildDay::error)
+                .containsExactly(
+                        tuple(new ChildView("1111111u", "Ala", null, null), "Librus timed out"),
+                        tuple(new ChildView("2222222u", "2222222u", null, null), "Librus timed out"));
+        // every further try waits for Librus again (a timeout is 30 s by default)
+        assertThat(asked).containsExactly("1111111u", "2222222u");
     }
 
     @Test
