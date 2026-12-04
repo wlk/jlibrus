@@ -40,6 +40,16 @@ class ModuleSettingsTest {
     }
 
     @Test
+    void aMisspeltPrefixIsAnErrorRatherThanIgnored() {
+        assertThatThrownBy(() -> ModuleSettings.parse(Map.of("LIBRUS_MODULES_MESSAGES", "false")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("LIBRUS_MODULES_MESSAGES")
+                .hasMessageContaining("LIBRUS_MODULE_<NAME>");
+        assertThatThrownBy(() -> ModuleSettings.parse(Map.of("librus.modul.messages", "false")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void aValueOtherThanTrueOrFalseIsAnError() {
         assertThatThrownBy(() -> ModuleSettings.parse(Map.of("LIBRUS_MODULE_MESSAGES", "off")))
                 .isInstanceOf(IllegalArgumentException.class)

@@ -23,6 +23,8 @@ import java.util.Map;
 public class ModuleSettings {
 
     static final String PREFIX = "LIBRUS_MODULE_";
+    /** Keys this close to {@link #PREFIX} are read too, so a misspelt prefix stops the start instead of being ignored. */
+    private static final String NEAR_PREFIX = "LIBRUS_MODUL";
     private static final Logger LOG = Logger.getLogger(ModuleSettings.class);
 
     private record Switch(LibrusModule module, boolean on) {
@@ -32,7 +34,7 @@ public class ModuleSettings {
     @Singleton
     @Startup
     EnabledModules enabledModules(Config config) {
-        EnabledModules modules = parse(ConfigKeys.withPrefix(config, PREFIX));
+        EnabledModules modules = parse(ConfigKeys.withPrefix(config, NEAR_PREFIX));
         List<LibrusModule> off = Arrays.stream(LibrusModule.values()).filter(m -> !modules.has(m)).toList();
         if (!off.isEmpty()) {
             LOG.infof("Librus modules switched off: %s", off);
@@ -43,7 +45,7 @@ public class ModuleSettings {
     /** Reads the switches from any key/value source; keys are normalised like account settings. */
     public static EnabledModules parse(Map<String, String> source) {
         List<LibrusModule> off = source.entrySet().stream()
-                .filter(e -> ConfigKeys.normalise(e.getKey()).startsWith(PREFIX))
+                .filter(e -> ConfigKeys.normalise(e.getKey()).startsWith(NEAR_PREFIX))
                 .filter(e -> e.getValue() != null && !e.getValue().isBlank())
                 .map(e -> toSwitch(ConfigKeys.normalise(e.getKey()), e.getValue().trim()))
                 .filter(s -> !s.on())
@@ -57,6 +59,10 @@ public class ModuleSettings {
     }
 
     private static LibrusModule module(String key) {
+        if (!key.startsWith(PREFIX)) {
+            throw new IllegalArgumentException("Unknown setting " + key + "; Librus modules are switched with "
+                    + PREFIX + "<NAME>");
+        }
         String name = key.substring(PREFIX.length());
         return Arrays.stream(LibrusModule.values()).filter(m -> m.name().equals(name)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown Librus module in " + key + "; known modules: "
