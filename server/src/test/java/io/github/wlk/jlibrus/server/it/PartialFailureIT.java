@@ -4,6 +4,7 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
+import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.SecretTokens;
 import io.github.wlk.jlibrus.server.domain.Subscription;
@@ -155,7 +156,7 @@ class PartialFailureIT {
     @Test
     void childIsLeftOutOfFeedsOnceSyncsSawItsLoginRejectedForADayEvenAcrossARestart() {
         MovableClock clock = new MovableClock(Instant.now());
-        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale());
+        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale(), context.modules());
         // syncs a day apart, so that two of them make a run of rejected logins a day long
         LoginRejections rejections = new LoginRejections(settings, Duration.ofHours(25));
         SyncService syncs = new SyncService(children, data, childService, timeline, moved, rejections);
@@ -177,7 +178,7 @@ class PartialFailureIT {
     @Test
     void rejectionThatSyncsStoppedSeeingNoLongerLeavesTheChildOut() {
         MovableClock clock = new MovableClock(Instant.now());
-        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale());
+        AppContext moved = new AppContext(clock, context.zone(), context.locale(), context.scale(), context.modules());
         LoginRejections daily = new LoginRejections(settings, Duration.ofHours(25));
         SyncService syncs = new SyncService(children, data, childService, timeline, moved, daily);
         String token = feedRepository.findAll().stream().filter(feed -> feed.childIds().isEmpty()).findFirst()
@@ -214,7 +215,7 @@ class PartialFailureIT {
     @Test
     void childWhoseNameCannotBeReadIsNeverShownByItsLoginInAFeed() {
         AtomicInteger directoryReads = new AtomicInteger();
-        ChildService flaky = new ChildService(children, new LibrusData(children, null) {
+        ChildService flaky = new ChildService(children, new LibrusData(children, null, EnabledModules.all()) {
             @Override
             public Directory directory(String childId) {
                 if ("7654321u".equals(childId) && directoryReads.getAndIncrement() == 0) {
@@ -244,7 +245,7 @@ class PartialFailureIT {
 
     @Test
     void calendarReadWhileLibrusRefusedOneOfItsModulesIsNotDrawn() {
-        ChildService refused = new ChildService(children, new LibrusData(children, null) {
+        ChildService refused = new ChildService(children, new LibrusData(children, null, EnabledModules.all()) {
             @Override
             public boolean calendarIncomplete(String childId, Collection<LocalDate> timetableWeeks) {
                 return "7654321u".equals(childId);
@@ -340,7 +341,7 @@ class PartialFailureIT {
 
     @Test
     void childWhoseDataBreaksTheServerNeitherBreaksNorLeaksThroughFeedsAndSummaries() {
-        ChildService unparsable = new ChildService(children, new LibrusData(children, null) {
+        ChildService unparsable = new ChildService(children, new LibrusData(children, null, EnabledModules.all()) {
             @Override
             public List<TimetableEntry> timetable(String childId, LocalDate monday) {
                 if ("7654321u".equals(childId)) {

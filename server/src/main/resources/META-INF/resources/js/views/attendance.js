@@ -1,16 +1,23 @@
 import { api } from '../api.js';
 import { empty, fmtDate, h, mount } from '../dom.js';
 import { t } from '../i18n.js';
-import { childPath } from '../state.js';
+import { childPath, moduleOn } from '../state.js';
 
 const KIND_CLASS = { ABSENT: 'danger', EXCUSED: 'ok', LATE: 'warn', RELEASED: '' };
 const JUSTIFICATION_CLASS = { ACCEPTED: 'ok', REJECTED: 'danger', PENDING: 'warn' };
 
 export async function render(container) {
   const report = await api.get(childPath('/attendance'));
-  const stats = report.stats;
   mount(container,
     h('h1', {}, t('attendance')),
+    moduleOn('ATTENDANCE') ? absencesCards(report) : null,
+    report.justifications.length ? justificationsCard(report.justifications) : null);
+}
+
+// Presence, absences by kind and the list of absences: the attendance module itself.
+function absencesCards(report) {
+  const stats = report.stats;
+  return [
     h('div', { class: 'grid' },
       h('div', { class: 'card' },
         h('h3', {}, t('presence')),
@@ -28,8 +35,7 @@ export async function render(container) {
           h('td', { class: 'muted' }, a.lessonNo === null ? '' : String(a.lessonNo)),
           h('td', {}, a.subject),
           h('td', {}, h('span', { class: 'chip ' + (KIND_CLASS[a.kind] || '') }, a.type || t('kind_' + a.kind))),
-          h('td', { class: 'muted small' }, a.teacher))))))),
-    report.justifications.length ? justificationsCard(report.justifications) : null);
+          h('td', { class: 'muted small' }, a.teacher)))))))];
 }
 
 function justificationsCard(items) {

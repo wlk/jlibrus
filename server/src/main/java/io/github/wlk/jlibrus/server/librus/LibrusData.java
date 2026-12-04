@@ -5,6 +5,8 @@ import io.github.wlk.jlibrus.client.messages.Mailbox;
 import io.github.wlk.jlibrus.client.messages.MessagePage;
 import io.github.wlk.jlibrus.client.messages.Recipient;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
+import io.github.wlk.jlibrus.server.domain.EnabledModules;
+import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.quarkus.cache.Cache;
@@ -19,12 +21,30 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.ANNOUNCEMENTS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.ATTENDANCE;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.BEHAVIOUR;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.DESCRIPTIVE_GRADES;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.EVENTS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.FREE_DAYS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.GRADES;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.HOMEWORK;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.JUSTIFICATIONS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.LUCKY_NUMBER;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.NOTES;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.PARENT_MEETINGS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.SCHOOL_TRIPS;
+import static io.github.wlk.jlibrus.server.domain.LibrusModule.TEACHER_ABSENCES;
 
 /**
  * Cached reads from Librus. Reference data is kept for hours, records for minutes (see application.properties);
- * a failed fetch is never cached. Calls per child are sequential: Librus dislikes request bursts.
+ * a failed fetch is never cached. Calls per child are sequential: Librus dislikes request bursts. A Librus module
+ * switched off in {@link EnabledModules} is never read: its data is empty, as if the school had none.
  */
 @ApplicationScoped
 public class LibrusData {
@@ -34,24 +54,29 @@ public class LibrusData {
     public static final String TIMETABLE = "librus-timetable";
     public static final String MESSAGES = "librus-messages";
     public static final String RECIPIENTS = "librus-recipients";
+    private static final int PAGE_SIZE = 20;
 
     private final Children children;
     private final Cache directoryCache;
+    private final EnabledModules modules;
 
     @Inject
-    public LibrusData(Children children, @CacheName(DIRECTORY) Cache directoryCache) {
+    public LibrusData(Children children, @CacheName(DIRECTORY) Cache directoryCache, EnabledModules modules) {
         this.children = children;
         this.directoryCache = directoryCache;
+        this.modules = modules;
     }
 
     @CacheResult(cacheName = DIRECTORY)
     public Directory directory(@CacheKey String childId) {
         LibrusAccount a = children.account(childId);
         return new Directory(a.me(), a.schoolClass(), a.school(),
-                index(a.subjects(), s -> s.id()), index(a.users(), p -> p.id()), index(a.lessons(), l -> l.id()),
-                index(a.classrooms(), c -> c.id()), index(a.gradeCategories(), c -> c.id()),
-                index(a.gradeComments(), c -> c.id()), index(a.attendanceTypes(), t -> t.id()),
-                index(a.eventCategories(), c -> c.id()), index(a.noteCategories(), c -> c.id()));
+                index(a.subjects(), s -> s.id()), index(a.users(), p -> p.id()), index(read(ATTENDANCE, a::lessons), l -> l.id()),
+                index(read(LibrusModule.TIMETABLE, a::classrooms), c -> c.id()),
+                index(read(GRADES, a::gradeCategories), c -> c.id()), index(read(GRADES, a::gradeComments), c -> c.id()),
+                index(read(ATTENDANCE, a::attendanceTypes), t -> t.id()),
+                index(read(EVENTS, a::eventCategories), c -> c.id()),
+                index(read(NOTES, a::noteCategories), c -> c.id()));
     }
 
     /**
@@ -66,30 +91,35 @@ public class LibrusData {
     @CacheResult(cacheName = RECORDS)
     public StudentRecords records(@CacheKey String childId) {
         LibrusAccount a = children.account(childId);
-        return new StudentRecords(a.grades(), a.behaviour(), a.attendances(), a.events(), a.homework(),
-                a.parentMeetings(), a.schoolFreeDays(), a.teacherAbsences(), a.announcements(), a.notes(),
-                a.luckyNumber(), a.descriptiveGrades(), a.justifications(), a.schoolTrips());
+        return new StudentRecords(read(GRADES, a::grades), read(BEHAVIOUR, a::behaviour),
+                read(ATTENDANCE, a::attendances), read(EVENTS, a::events), read(HOMEWORK, a::homework),
+                read(PARENT_MEETINGS, a::parentMeetings), read(FREE_DAYS, a::schoolFreeDays),
+                read(TEACHER_ABSENCES, a::teacherAbsences), read(ANNOUNCEMENTS, a::announcements),
+                read(NOTES, a::notes), modules.has(LUCKY_NUMBER) ? a.luckyNumber() : Optional.empty(),
+                read(DESCRIPTIVE_GRADES, a::descriptiveGrades), read(JUSTIFICATIONS, a::justifications),
+                read(SCHOOL_TRIPS, a::schoolTrips));
     }
 
     /** Lessons of the week starting on {@code monday}. */
     @CacheResult(cacheName = TIMETABLE)
     public List<TimetableEntry> timetable(@CacheKey String childId, @CacheKey LocalDate monday) {
-        return children.account(childId).timetable(monday);
+        return read(LibrusModule.TIMETABLE, () -> children.account(childId).timetable(monday));
     }
 
     @CacheResult(cacheName = MESSAGES)
     public MessagePage messages(@CacheKey String childId, @CacheKey Mailbox mailbox, @CacheKey int page) {
-        return children.account(childId).messages().list(mailbox, page, 20);
+        return modules.has(LibrusModule.MESSAGES) ? children.account(childId).messages().list(mailbox, page, PAGE_SIZE)
+                : new MessagePage(List.of(), 0, page, PAGE_SIZE);
     }
 
     @CacheResult(cacheName = MESSAGES)
     public Map<String, Integer> unreadCounts(@CacheKey String childId) {
-        return children.account(childId).messages().unreadCounts();
+        return modules.has(LibrusModule.MESSAGES) ? children.account(childId).messages().unreadCounts() : Map.of();
     }
 
     @CacheResult(cacheName = RECIPIENTS)
     public List<Recipient> recipients(@CacheKey String childId) {
-        return children.account(childId).messages().allRecipients();
+        return read(LibrusModule.MESSAGES, () -> children.account(childId).messages().allRecipients());
     }
 
     @CacheInvalidateAll(cacheName = RECORDS)
@@ -115,6 +145,11 @@ public class LibrusData {
     @CacheInvalidateAll(cacheName = RECIPIENTS)
     public void forgetEverything() {
         // annotations do the work
+    }
+
+    /** The module's data, or none without asking Librus when the module is switched off. */
+    private <T> List<T> read(LibrusModule module, Supplier<List<T>> fetch) {
+        return modules.has(module) ? fetch.get() : List.of();
     }
 
     private static <T> Map<Long, T> index(List<T> items, Function<T, Long> id) {

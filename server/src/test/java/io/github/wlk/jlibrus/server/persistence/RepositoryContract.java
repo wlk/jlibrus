@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 abstract class RepositoryContract {
 
     private static final Instant T0 = Instant.parse("2026-11-20T08:00:00Z");
+    private static final Set<EntryType> ALL_TYPES = Set.of(EntryType.values());
 
     protected abstract Jdbc jdbc();
 
@@ -102,7 +104,7 @@ abstract class RepositoryContract {
                 null, null, T0)));
 
         assertThat(timeline.knownKeys("kid")).containsExactlyInAnyOrder("GRADE:1", "NOTE:2");
-        assertThat(timeline.findRecent("kid", 10)).extracting(TimelineEntry::noticedAt).containsOnly(T0);
+        assertThat(timeline.findRecent("kid", ALL_TYPES, 10)).extracting(TimelineEntry::noticedAt).containsOnly(T0);
     }
 
     @Test
@@ -120,6 +122,27 @@ abstract class RepositoryContract {
     }
 
     @Test
+    void recentTimelineHoldsOnlyTheAskedTypesAndCountsOnlyThoseTowardsTheLimit() {
+        timeline.insertNew(List.of(
+                entry("GRADE:1", EntryType.GRADE, T0.plusSeconds(30)),
+                entry("NOTE:2", EntryType.NOTE, T0.plusSeconds(20)),
+                entry("EVENT:3", EntryType.EVENT, T0.plusSeconds(10)),
+                entry("NOTE:4", EntryType.NOTE, T0)));
+
+        assertThat(timeline.findRecent("kid", Set.of(EntryType.NOTE, EntryType.EVENT), 2))
+                .extracting(TimelineEntry::key).containsExactly("NOTE:2", "EVENT:3");
+        assertThat(timeline.findRecent("kid", Set.of(), 10)).isEmpty();
+    }
+
+    @Test
+    void recentTimelineFindsEntriesOfEveryType() {
+        timeline.insertNew(Arrays.stream(EntryType.values()).map(type -> entry(type + ":1", type, T0)).toList());
+
+        assertThat(timeline.findRecent("kid", ALL_TYPES, 100)).extracting(TimelineEntry::type)
+                .containsExactlyInAnyOrder(EntryType.values());
+    }
+
+    @Test
     void timelinePreservesOptionalColumns() {
         TimelineEntry full = new TimelineEntry("kid", "EVENT:9", EntryType.EVENT, "Sprawdzian", "Działy 1-3",
                 "Matematyka", "Jan Kowalski", LocalDate.of(2026, 12, 1), T0.minusSeconds(10), T0);
@@ -127,7 +150,7 @@ abstract class RepositoryContract {
                 null, null, null, null, null, T0);
         timeline.insertNew(List.of(full, sparse));
 
-        assertThat(timeline.findRecent("kid", 10)).containsExactlyInAnyOrder(full, sparse);
+        assertThat(timeline.findRecent("kid", ALL_TYPES, 10)).containsExactlyInAnyOrder(full, sparse);
     }
 
     @Test

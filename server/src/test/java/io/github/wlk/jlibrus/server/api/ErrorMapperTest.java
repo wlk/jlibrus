@@ -1,11 +1,14 @@
 package io.github.wlk.jlibrus.server.api;
 
 import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.server.domain.LibrusModule;
+import io.github.wlk.jlibrus.server.domain.ModuleSwitchedOff;
 import io.github.wlk.jlibrus.server.persistence.PersistenceException;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,6 +31,11 @@ class ErrorMapperTest {
         assertThat(unavailable.getHeaderString("Retry-After")).isEqualTo("300");
         assertError(mapper.librus(new LibrusException.SessionExpired("x")), 502, "librus_error");
         assertError(mapper.librus(new LibrusException.ProtocolError("x")), 502, "librus_error");
+    }
+
+    @Test
+    void aSwitchedOffModuleIsNotFound() {
+        assertError(mapper.switchedOff(new ModuleSwitchedOff(List.of(LibrusModule.MESSAGES))), 404, "module_switched_off");
     }
 
     @Test

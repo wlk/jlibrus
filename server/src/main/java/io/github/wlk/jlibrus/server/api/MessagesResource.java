@@ -6,6 +6,8 @@ import io.github.wlk.jlibrus.client.messages.MessagePage;
 import io.github.wlk.jlibrus.client.messages.OutgoingMessage;
 import io.github.wlk.jlibrus.client.messages.Recipient;
 import io.github.wlk.jlibrus.client.messages.SentMessage;
+import io.github.wlk.jlibrus.server.domain.EnabledModules;
+import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.quarkus.security.Authenticated;
@@ -30,6 +32,8 @@ import java.util.Map;
 @Produces(MediaType.APPLICATION_JSON)
 public class MessagesResource {
 
+    private static final List<LibrusModule> MESSAGES = List.of(LibrusModule.MESSAGES);
+
     /** Body of a new message or reply. */
     public record SendRequest(List<String> recipientIds, String topic, String text, String replyToId) {
     }
@@ -48,15 +52,20 @@ public class MessagesResource {
     @Inject
     LibrusData data;
 
+    @Inject
+    EnabledModules modules;
+
     @GET
     public MessagePage list(@PathParam("id") String id, @QueryParam("mailbox") @DefaultValue("inbox") String mailbox,
                             @QueryParam("page") @DefaultValue("1") int page) {
+        modules.require(MESSAGES);
         return data.messages(id, mailbox(mailbox), Math.clamp(page, 1, 1000));
     }
 
     @GET
     @Path("/unread")
     public Unread unread(@PathParam("id") String id) {
+        modules.require(MESSAGES);
         return new Unread(data.unreadCounts(id));
     }
 
@@ -65,6 +74,7 @@ public class MessagesResource {
     @Path("/{mailbox}/{messageId}")
     public Message open(@PathParam("id") String id, @PathParam("mailbox") String mailbox,
                         @PathParam("messageId") String messageId) {
+        modules.require(MESSAGES);
         Message message = children.account(id).messages().open(mailbox(mailbox), messageId);
         data.forgetMessages();
         return message;
@@ -75,6 +85,7 @@ public class MessagesResource {
     @Path("/{mailbox}/{messageId}/attachments/{attachmentId}")
     public Link attachment(@PathParam("id") String id, @PathParam("mailbox") String mailbox,
                            @PathParam("messageId") String messageId, @PathParam("attachmentId") String attachmentId) {
+        modules.require(MESSAGES);
         mailbox(mailbox);
         return new Link(children.account(id).messages().attachmentLink(attachmentId, messageId));
     }
@@ -82,12 +93,14 @@ public class MessagesResource {
     @GET
     @Path("/recipients")
     public List<Recipient> recipients(@PathParam("id") String id) {
+        modules.require(MESSAGES);
         return data.recipients(id);
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     public SentMessage send(@PathParam("id") String id, SendRequest request) {
+        modules.require(MESSAGES);
         if (request == null) {
             throw new IllegalArgumentException("Message body is required");
         }

@@ -3,7 +3,7 @@ import { api, logout, setUnauthorizedHandler } from './api.js';
 import { h, mount, toast } from './dom.js';
 import { applyStaticLabels, lang, onLangChosen, setLang, t } from './i18n.js';
 import { state, restoreChild, selectChild } from './state.js';
-import { ROUTES, currentRoute, renderRoute, supersedeRender } from './router.js';
+import { currentRoute, renderRoute, routes, supersedeRender } from './router.js';
 import { renderLogin } from './views/login.js';
 import { forgetEntryTypes } from './views/common.js';
 
@@ -48,7 +48,7 @@ function showLogin() {
 function buildNav() {
   const active = currentRoute().name;
   mount(nav,
-    ROUTES.map(([name]) => h('a', { href: '#/' + name, class: name === active ? 'active' : '' }, t(name))),
+    routes().map(([name]) => h('a', { href: '#/' + name, class: name === active ? 'active' : '' }, t(name))),
     h('a', { href: '#', on: { click: onLogout } }, t('logout')));
 }
 
@@ -82,14 +82,17 @@ async function start() {
     }
     return;
   }
-  const [children, preferences] = await Promise.allSettled([api.get('/api/children'), api.get('/api/preferences')]);
-  if ([children, preferences].some((r) => r.status === 'rejected' && r.reason.status === 401)) {
+  const [children, preferences, modules] = await Promise.allSettled(
+    [api.get('/api/children'), api.get('/api/preferences'), api.get('/api/modules')]);
+  if ([children, preferences, modules].some((r) => r.status === 'rejected' && r.reason.status === 401)) {
     // the session ended between the requests: the login screen is already up
     return;
   }
   showLanguage(preferences);
   topbar.hidden = false;
   nav.hidden = false;
+  // modules unknown (no answer): nothing is hidden, a switched-off screen then says so when opened
+  state.modules = modules.status === 'fulfilled' ? modules.value : null;
   state.children = children.status === 'fulfilled' ? children.value : [];
   if (children.status === 'rejected') {
     toast(t('error') + ': ' + (children.reason.message || children.reason));

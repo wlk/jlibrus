@@ -32,6 +32,7 @@ public final class MockState {
     private final List<SentRecord> sent = new CopyOnWriteArrayList<>();
     private final AtomicInteger passwordLogins = new AtomicInteger();
     private volatile boolean outage;
+    private final Set<String> switchedOff = ConcurrentHashMap.newKeySet();
 
     /** A message accepted by the mock's send endpoint. */
     public record SentRecord(String login, long id, List<String> recipients, String topic, String text,
@@ -149,6 +150,19 @@ public final class MockState {
 
     public boolean outage() {
         return outage;
+    }
+
+    /** Simulates a school that switched these API resources off: they answer 403 "AccessDeny". */
+    public void switchOff(String... resources) {
+        switchedOff.addAll(List.of(resources));
+    }
+
+    public void switchOnEverything() {
+        switchedOff.clear();
+    }
+
+    public boolean switchedOff(String resource) {
+        return switchedOff.contains(resource);
     }
 
     /** Simulates idle expiry of every API token (Synergia session cookies stay valid). */

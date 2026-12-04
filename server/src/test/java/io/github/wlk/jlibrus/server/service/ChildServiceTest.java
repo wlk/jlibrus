@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.service;
 
 import io.github.wlk.jlibrus.server.config.AppContext;
+import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.librus.Children;
@@ -36,14 +37,14 @@ class ChildServiceTest {
 
     @Test
     void childWhoseDetailsCannotBeBuiltIsStillListed() {
-        LibrusData unreadable = new LibrusData(children, null) {
+        LibrusData unreadable = new LibrusData(children, null, EnabledModules.all()) {
             @Override
             public Directory directory(String childId) {
                 throw new IllegalStateException("Duplicate subject id in " + childId);
             }
         };
         ChildService service = new ChildService(children, unreadable, null,
-                new AppContext(Clock.systemUTC(), ZoneId.of("Europe/Warsaw"), Locale.ROOT, null));
+                new AppContext(Clock.systemUTC(), ZoneId.of("Europe/Warsaw"), Locale.ROOT, null, EnabledModules.all()));
 
         assertThat(service.list()).containsExactly(
                 new ChildView("1111111u", "Ala", null, null),
@@ -55,7 +56,7 @@ class ChildServiceTest {
         // a Wednesday; an agenda reads lessons from the week of today - 7 to the week of today + 21
         LocalDate today = LocalDate.of(2026, 11, 25);
         List<Collection<LocalDate>> asked = new ArrayList<>();
-        LibrusData recording = new LibrusData(children, null) {
+        LibrusData recording = new LibrusData(children, null, EnabledModules.all()) {
             @Override
             public boolean calendarIncomplete(String childId, Collection<LocalDate> timetableWeeks) {
                 asked.add(timetableWeeks);
@@ -64,7 +65,7 @@ class ChildServiceTest {
         };
         ChildService service = new ChildService(children, recording, null, new AppContext(
                 Clock.fixed(Instant.parse("2026-11-25T09:00:00Z"), ZoneOffset.UTC), ZoneId.of("Europe/Warsaw"),
-                Locale.ROOT, null));
+                Locale.ROOT, null, EnabledModules.all()));
 
         assertThat(service.calendarIncomplete("1111111u", today.minusDays(30), today.plusDays(180))).isTrue();
         assertThat(service.calendarIncomplete("1111111u", today, today)).isTrue();

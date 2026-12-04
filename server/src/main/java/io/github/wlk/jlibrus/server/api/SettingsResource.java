@@ -2,7 +2,9 @@ package io.github.wlk.jlibrus.server.api;
 
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EmailAddress;
+import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.EntryType;
+import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.Subscription;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRenderer;
@@ -24,7 +26,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -71,6 +72,9 @@ public class SettingsResource {
     @Inject
     SyncService sync;
 
+    @Inject
+    EnabledModules modules;
+
     @ConfigProperty(name = "summary.daily-cron", defaultValue = "0 0 18 * * ?")
     String dailyCron;
 
@@ -86,10 +90,18 @@ public class SettingsResource {
     @ConfigProperty(name = "sync.interval", defaultValue = "15m")
     String syncInterval;
 
+    /** The Librus modules that are on; the UI shows nothing of the others. */
+    @GET
+    @Path("/modules")
+    public List<LibrusModule> modules() {
+        return modules.modules();
+    }
+
+    /** Entry types of the modules that are on, offered for feeds and summaries. */
     @GET
     @Path("/entry-types")
     public List<EntryTypeView> entryTypes() {
-        return Arrays.stream(EntryType.values()).map(t -> new EntryTypeView(t, t.label(Locale.forLanguageTag("pl")),
+        return modules.types().stream().map(t -> new EntryTypeView(t, t.label(Locale.forLanguageTag("pl")),
                 t.label(Locale.ENGLISH), t.isCalendar())).toList();
     }
 
@@ -187,7 +199,7 @@ public class SettingsResource {
     }
 
     static Set<EntryType> types(Set<String> raw) {
-        return raw == null ? Set.of() : EntryType.parseSet(String.join(",", raw));
+        return EntryType.parseSet(raw == null ? "" : String.join(",", raw));
     }
 
     static Set<String> ids(Set<String> raw) {

@@ -5,6 +5,7 @@ import io.github.wlk.jlibrus.client.model.LuckyNumber;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.EntryType;
+import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
@@ -98,10 +99,15 @@ public class ChildService {
         List<RecordViews.AgendaView> upcoming = agenda(id, today, today.plusDays(7)).stream()
                 .filter(i -> i.type() != EntryType.LESSON).map(RecordViews::agenda).toList();
         LuckyNumber lucky = data.records(id).luckyNumber().filter(l -> !l.day().isBefore(today)).orElse(null);
-        return new Dashboard(child(id), today, lessonsDay, lessons, upcoming, lucky, unread(id), timeline.findRecent(id, 15));
+        return new Dashboard(child(id), today, lessonsDay, lessons, upcoming, lucky, unread(id),
+                timeline.findRecent(id, context.modules().types(), 15));
     }
 
+    /** Unread inbox messages; null when unknown or when the messages module is switched off. */
     private Integer unread(String id) {
+        if (!context.modules().has(LibrusModule.MESSAGES)) {
+            return null;
+        }
         try {
             return data.unreadCounts(id).getOrDefault("inbox", 0);
         } catch (LibrusException e) {
@@ -187,7 +193,7 @@ public class ChildService {
     }
 
     public List<TimelineEntry> timeline(String id, int limit) {
-        return timeline.findRecent(id, Math.clamp(limit, 1, 500));
+        return timeline.findRecent(id, context.modules().types(), Math.clamp(limit, 1, 500));
     }
 
     /** The Mondays of the timetable weeks an agenda of {@code [from, to]} is built from: only those near today. */

@@ -17,6 +17,7 @@ jlibrus consists of:
 ## Features
 
 - **Several children**: one Librus Synergia account per child (`LIBRUS_ACCOUNT_1_*`, `LIBRUS_ACCOUNT_2_*`, ...), switchable in the UI.
+- **Only the modules your school uses**: switch off any Librus module with `LIBRUS_MODULE_<NAME>=false`; it is then never read from Librus and appears nowhere in the app.
 - **Everything Librus shows**: grades by subject with weighted averages (configurable value of "+"/"-"), semester and final grades, **descriptive grades** (both Librus systems, incl. the newer one for grade 1), attendance statistics, **absence justifications** with the school's decision, weekly timetable with cancellations/substitutions/moved lessons, calendar ("terminarz": tests, quizzes), **school trips**, homework, parent-teacher meetings, school days off, teacher absences, announcements (with *mark as read*), notes and behaviour points, lucky number.
 - **Messages**: inbox and sent box, reading (with attachments), replying and writing new messages to teachers, tutors and the secretary.
 - **Daily summary** on the dashboard: today's (or the next school day's) lessons, what is coming up in 7 days, and what changed recently.
@@ -71,7 +72,7 @@ If Librus reports problems:
 | `librus_credentials` | Wrong Synergia login/password. jlibrus backs off (5 min doubling to 2 h) instead of retrying. |
 | `librus_captcha` | Librus wants a captcha/device confirmation - log in once in a browser from the same network, then *Refresh*. |
 | `librus_unavailable` | Maintenance ("przerwa techniczna") or network problem - try later. |
-| `librus_module_unavailable` | The school has this module switched off (e.g. messages, lucky number). |
+| `librus_module_unavailable` | The school has this module switched off (e.g. messages, lucky number). Switch it off in jlibrus too: `LIBRUS_MODULE_<NAME>=false` (see [Librus modules](#librus-modules)). |
 
 ## Configuration
 
@@ -87,6 +88,7 @@ Every setting is an environment variable (see [`.env.example`](.env.example)).
 | `APP_BEHIND_PROXY`, `APP_TRUSTED_PROXIES` | `false`, `127.0.0.1` | Honour `X-Forwarded-*` only from these proxies. |
 | `APP_LOGIN_MAX_FAILURES`, `APP_LOGIN_BLOCK_WINDOW` | `5`, `PT15M` | Login throttling per client (and 4x that globally). |
 | `LIBRUS_ACCOUNT_<n>_LOGIN` / `_PASSWORD` / `_NAME` | – | One block per child; `_NAME` optionally overrides the displayed name. |
+| `LIBRUS_MODULE_<NAME>` | `true` | `false` switches a Librus module off, for schools that do not use it (see [Librus modules](#librus-modules)). |
 | `LIBRUS_ENDPOINT_OVERRIDE` | – | Point all Librus hosts to another base URL (the mock). Leave empty for the real Librus. |
 | `LIBRUS_USER_AGENT`, `LIBRUS_REQUEST_TIMEOUT` | browser UA, `PT30S` | HTTP tuning. |
 | `GRADE_PLUS_VALUE`, `GRADE_MINUS_VALUE` | `0.5`, `0.25` | Value of "+" and "-" in averages (schools differ). |
@@ -105,6 +107,33 @@ Every setting is an environment variable (see [`.env.example`](.env.example)).
 ### E-mail summaries
 
 *Settings → E-mail summaries*: add a recipient, tick frequencies, children (none = all) and entry types. *Send now* mails the current summary immediately. A summary lists what is **new** in the period (daily: last 24 h, weekly: 7 days, monthly: one month) and what is **coming up** (daily: today and tomorrow incl. lessons; weekly: 7 days; monthly: a month). Empty summaries are not sent. "New" is based on when jlibrus first saw an entry; on the very first sync Librus' own timestamps are used so you are not flooded with the whole school year.
+
+### Librus modules
+
+Not every school uses every part of Librus. Every module is on by default; put `LIBRUS_MODULE_<NAME>=false` in `.env` for each one your school does not use, e.g. `LIBRUS_MODULE_LUCKY_NUMBER=false`.
+
+A module that is off is **never read from Librus** and **appears nowhere**: not in the menu or on the dashboard, not among the entry types offered for calendar feeds and e-mail summaries, not in calendar feeds, summaries or the "recent changes" list - entries recorded before it was switched off included. Its API endpoints answer `404 module_switched_off`. A misspelt module name, or a value other than `true`/`false`, stops the start with an error naming the known modules.
+
+| `<NAME>` | Librus module | What disappears |
+|----------|---------------|-----------------|
+| `GRADES` | Oceny | Grades and averages |
+| `DESCRIPTIVE_GRADES` | Oceny opisowe | Descriptive grades (both systems) |
+| `ATTENDANCE` | Frekwencja | Presence, absences and lateness |
+| `JUSTIFICATIONS` | Usprawiedliwienia | Absence justifications |
+| `TIMETABLE` | Plan lekcji | Timetable, the dashboard's lessons, substitutions and lessons in calendars |
+| `EVENTS` | Terminarz | Tests, quizzes and other calendar events |
+| `HOMEWORK` | Zadania domowe | Homework |
+| `PARENT_MEETINGS` | Zebrania z rodzicami | Parent-teacher meetings |
+| `FREE_DAYS` | Dni wolne | School days off |
+| `TEACHER_ABSENCES` | Nieobecności nauczycieli | Teacher absences |
+| `SCHOOL_TRIPS` | Wycieczki | School trips |
+| `ANNOUNCEMENTS` | Ogłoszenia | Announcements |
+| `NOTES` | Uwagi | Behaviour notes |
+| `BEHAVIOUR` | Zachowanie | Behaviour points and grades |
+| `LUCKY_NUMBER` | Szczęśliwy numerek | Lucky number |
+| `MESSAGES` | Wiadomości | Messages and the unread count |
+
+A screen disappears when all of its modules are off (Grades: `GRADES` and `DESCRIPTIVE_GRADES`; Attendance: `ATTENDANCE` and `JUSTIFICATIONS`; Behaviour: `NOTES` and `BEHAVIOUR`; Calendar: every module with dates); otherwise it shows only the parts that are on. Switching a module **on later** - back on, or for the first time after jlibrus has synced without it - makes all its existing entries count as new once: the next e-mail summaries and the dashboard's "recent changes" list them (for grades, the whole school year so far). Decide which modules to use before the first start where you can.
 
 ## Using the library
 

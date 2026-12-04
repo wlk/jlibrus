@@ -52,7 +52,8 @@ public class SubscriptionService {
 
     public Subscription update(String id, Draft draft) {
         Subscription current = get(id);
-        return repository.save(new Subscription(id, draft.email(), draft.frequencies(), draft.types(), draft.childIds(),
+        Set<EntryType> types = context.modules().keepingHidden(draft.types(), current.types());
+        return repository.save(new Subscription(id, draft.email(), draft.frequencies(), types, draft.childIds(),
                 draft.enabled(), current.createdAt()));
     }
 

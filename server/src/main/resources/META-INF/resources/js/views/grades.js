@@ -1,10 +1,14 @@
 import { api } from '../api.js';
 import { empty, fmtDate, fmtDateTime, h, mount } from '../dom.js';
 import { t } from '../i18n.js';
-import { childPath } from '../state.js';
+import { childPath, moduleOn } from '../state.js';
 
 export async function render(container) {
-  const [subjects, descriptive] = await Promise.all([api.get(childPath('/grades')), api.get(childPath('/descriptive-grades'))]);
+  // a switched-off module is not asked for, and one the server says is off (modules unknown here) stays out too,
+  // so the part that is on is still shown
+  const [subjects, descriptive] = await Promise.all([
+    moduleOn('GRADES') ? api.get(childPath('/grades')).catch(noneIfSwitchedOff) : [],
+    moduleOn('DESCRIPTIVE_GRADES') ? api.get(childPath('/descriptive-grades')).catch(noneIfSwitchedOff) : []]);
   mount(container,
     h('h1', {}, t('grades')),
     descriptive.length ? descriptiveCard(descriptive) : null,
@@ -15,6 +19,11 @@ export async function render(container) {
           h('th', {}, t('subject')), h('th', {}, t('semester1')), h('th', {}, t('semester2')),
           h('th', {}, t('summaryGrades')), h('th', {}, t('average')))),
         h('tbody', {}, subjects.map(subjectRow)))));
+}
+
+function noneIfSwitchedOff(error) {
+  if (error.code === 'module_switched_off') return [];
+  throw error;
 }
 
 function subjectRow(subject) {

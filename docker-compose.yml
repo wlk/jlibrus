@@ -34,7 +34,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-jlibrus@localhost}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-DISABLED}
       LIBRUS_ENDPOINT_OVERRIDE: ${LIBRUS_ENDPOINT_OVERRIDE:-}
-      # Children (more accounts: LIBRUS_ACCOUNT_4_... in .env, which is passed through as a whole)
+      # Children (more accounts: LIBRUS_ACCOUNT_4_... in .env, which is passed through as a whole, as are
+      # LIBRUS_MODULE_<NAME>=false switches for Librus modules the school does not use)
       LIBRUS_ACCOUNT_1_LOGIN: ${LIBRUS_ACCOUNT_1_LOGIN:-}
       LIBRUS_ACCOUNT_1_PASSWORD: ${LIBRUS_ACCOUNT_1_PASSWORD:-}
       LIBRUS_ACCOUNT_1_NAME: ${LIBRUS_ACCOUNT_1_NAME:-}

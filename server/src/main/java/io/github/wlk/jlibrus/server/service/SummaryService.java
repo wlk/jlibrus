@@ -354,7 +354,8 @@ public class SummaryService {
 
     private Context gather(SummaryWindow window) {
         Map<String, String> names = childService.names();
-        List<TimelineEntry> news = timeline.findNoticed(window.newSince(), window.newUntil());
+        List<TimelineEntry> news = timeline.findNoticed(window.newSince(), window.newUntil()).stream()
+                .filter(e -> context.modules().shows(e.type())).toList();
         Map<String, List<AgendaItem>> agendas = new HashMap<>();
         boolean degraded = false;
         for (String id : names.keySet()) {

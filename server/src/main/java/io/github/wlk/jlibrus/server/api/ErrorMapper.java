@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.api;
 
 import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.server.domain.ModuleSwitchedOff;
 import io.github.wlk.jlibrus.server.persistence.PersistenceException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -28,6 +29,11 @@ public class ErrorMapper {
                     error(503, "librus_unavailable", down.getMessage())).header("Retry-After", RETRY_AFTER_SECONDS).build();
             default -> error(502, "librus_error", e.getMessage());
         };
+    }
+
+    @ServerExceptionMapper
+    public Response switchedOff(ModuleSwitchedOff e) {
+        return error(404, "module_switched_off", e.getMessage());
     }
 
     @ServerExceptionMapper
