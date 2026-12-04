@@ -17,6 +17,8 @@ final class GatewayHandler {
 
     static final String PREFIX = "/gateway/api/2.0/";
     static final String PARTIAL_GRADES = "Auth/DescriptiveGradingSystem/PartialGrades/Student/";
+    private static final String ACCESS_DENIED =
+            "{\"Status\":\"Error\",\"Code\":\"AccessDeny\",\"Message\":\"Access to the resource is denied\"}";
     private static final String EXPIRED =
             "{\"Status\":\"Error\",\"Code\":\"TokenIsExpired\",\"Message\":\"Access token is expired\"}";
 
@@ -95,6 +97,10 @@ final class GatewayHandler {
         }
         if (resource.startsWith("Auth/UserInfo/")) {
             ex.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"LID-STUDENT-" + account.get().seed() + "\"}");
+            return;
+        }
+        if (state.switchedOff(resource)) {
+            ex.json(403, ACCESS_DENIED);
             return;
         }
         Function<Context, JsonNode> producer = RESOURCES.get(resource);

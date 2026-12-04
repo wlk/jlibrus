@@ -177,4 +177,19 @@ class MockLibrusTest {
         mock.state().setOutage(false);
         assertThat(browser.get("/loguj/portalRodzina").statusCode()).isEqualTo(302);
     }
+
+    @Test
+    void aSwitchedOffModuleIsRefusedUntilSwitchedOnAgain() {
+        browser.login("1234567u", "demo");
+        mock.state().switchOff("Attendances", "Attendances/Types");
+
+        HttpResponse<String> refused = browser.get("/gateway/api/2.0/Attendances/Types");
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("AccessDeny");
+        assertThat(browser.get("/gateway/api/2.0/Attendances").statusCode()).isEqualTo(403);
+        assertThat(browser.get("/gateway/api/2.0/Grades").statusCode()).isEqualTo(200);
+
+        mock.state().switchOnEverything();
+        assertThat(browser.get("/gateway/api/2.0/Attendances").statusCode()).isEqualTo(200);
+    }
 }
