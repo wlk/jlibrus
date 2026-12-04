@@ -61,7 +61,8 @@ class SwitchedOffModulesIT {
 
     @BeforeEach
     void schoolWithoutAttendanceAndGrades() {
-        MockLibrusResource.mock().state().switchOff("Attendances", "Attendances/Types", "Grades", "Grades/Categories");
+        MockLibrusResource.mock().state()
+                .switchOff("Attendances", "Attendances/Types", "Lessons", "Grades", "Grades/Categories");
         cookie = Session.login();
     }
 
