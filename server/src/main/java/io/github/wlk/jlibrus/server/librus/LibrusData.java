@@ -72,8 +72,8 @@ public class LibrusData {
         LibrusAccount a = children.account(childId);
         return new Directory(a.me(), a.schoolClass(), a.school(),
                 index(a.subjects(), s -> s.id()), index(a.users(), p -> p.id()), index(a.lessons(), l -> l.id()),
-                index(a.classrooms(), c -> c.id()), index(read(GRADES, a::gradeCategories), c -> c.id()),
-                index(read(GRADES, a::gradeComments), c -> c.id()),
+                index(read(LibrusModule.TIMETABLE, a::classrooms), c -> c.id()),
+                index(read(GRADES, a::gradeCategories), c -> c.id()), index(read(GRADES, a::gradeComments), c -> c.id()),
                 index(read(ATTENDANCE, a::attendanceTypes), t -> t.id()),
                 index(read(EVENTS, a::eventCategories), c -> c.id()),
                 index(read(NOTES, a::noteCategories), c -> c.id()));

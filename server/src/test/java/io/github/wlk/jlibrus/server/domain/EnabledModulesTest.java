@@ -66,6 +66,13 @@ class EnabledModulesTest {
     }
 
     @Test
+    void calendarModulesAreThoseWithDatedEntries() {
+        assertThat(LibrusModule.calendarModules()).containsExactly(LibrusModule.TIMETABLE, LibrusModule.EVENTS,
+                LibrusModule.HOMEWORK, LibrusModule.PARENT_MEETINGS, LibrusModule.FREE_DAYS,
+                LibrusModule.TEACHER_ABSENCES, LibrusModule.SCHOOL_TRIPS);
+    }
+
+    @Test
     void requireFailsForASwitchedOffModuleOnly() {
         EnabledModules modules = EnabledModules.allExcept(EnumSet.of(LibrusModule.MESSAGES));
 
