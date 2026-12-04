@@ -2,7 +2,6 @@ package io.github.wlk.jlibrus.server.librus;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -37,7 +36,7 @@ public record AccountSettings(int index, String login, String password, String l
     public static List<AccountSettings> parse(Map<String, String> source) {
         Map<Integer, Map<String, String>> byIndex = new TreeMap<>();
         source.forEach((rawKey, value) -> {
-            Matcher matcher = KEY.matcher(normalise(rawKey));
+            Matcher matcher = KEY.matcher(ConfigKeys.normalise(rawKey));
             if (matcher.matches() && value != null && !value.isBlank()) {
                 byIndex.computeIfAbsent(index(matcher.group(1)), i -> new TreeMap<>())
                         .put(matcher.group(2), value.trim());
@@ -62,9 +61,5 @@ public record AccountSettings(int index, String login, String password, String l
             throw new IllegalArgumentException("LIBRUS_ACCOUNT_" + index + " needs both _LOGIN and _PASSWORD");
         }
         return new AccountSettings(index, fields.get("LOGIN"), fields.get("PASSWORD"), fields.get("NAME"));
-    }
-
-    static String normalise(String key) {
-        return key.toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_');
     }
 }

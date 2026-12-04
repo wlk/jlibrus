@@ -11,7 +11,6 @@ import org.jboss.logging.Logger;
 
 import java.net.URI;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +27,7 @@ public class Children {
 
     @Inject
     public Children(Config config, LibrusSettings settings) {
-        this(AccountSettings.parse(collect(config)), settings);
+        this(AccountSettings.parse(ConfigKeys.withPrefix(config, "LIBRUS_ACCOUNT_")), settings);
     }
 
     Children(List<AccountSettings> configured, LibrusSettings settings) {
@@ -48,16 +47,6 @@ public class Children {
         } else {
             LOG.infof("Configured %d Librus account(s) against %s", accounts.size(), endpoints.synergia().getHost());
         }
-    }
-
-    private static Map<String, String> collect(Config config) {
-        Map<String, String> values = new HashMap<>();
-        for (String name : config.getPropertyNames()) {
-            if (AccountSettings.normalise(name).startsWith("LIBRUS_ACCOUNT_")) {
-                config.getOptionalValue(name, String.class).ifPresent(v -> values.put(name, v));
-            }
-        }
-        return values;
     }
 
     public List<String> ids() {
