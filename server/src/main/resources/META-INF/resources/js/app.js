@@ -1,7 +1,7 @@
 // Bootstrap: language, login state, child switcher, navigation and routing.
 import { api, logout, setUnauthorizedHandler } from './api.js';
 import { h, mount, toast } from './dom.js';
-import { applyStaticLabels, lang, setLang, t } from './i18n.js';
+import { applyStaticLabels, lang, onLangChosen, setLang, t } from './i18n.js';
 import { state, restoreChild, selectChild } from './state.js';
 import { ROUTES, currentRoute, renderRoute, supersedeRender } from './router.js';
 import { renderLogin } from './views/login.js';
@@ -11,7 +11,6 @@ const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 const topbar = document.getElementById('topbar');
 const childSelect = document.getElementById('child-select');
-const langSelect = document.getElementById('lang-select');
 const menuToggle = document.getElementById('menu-toggle');
 
 // Drops the offline API copies the service worker keeps: on the way out of a session (showLogin: logout, any 401)
@@ -83,17 +82,17 @@ async function start() {
     }
     return;
   }
+  const [children, preferences] = await Promise.allSettled([api.get('/api/children'), api.get('/api/preferences')]);
+  if ([children, preferences].some((r) => r.status === 'rejected' && r.reason.status === 401)) {
+    // the session ended between the requests: the login screen is already up
+    return;
+  }
+  showLanguage(preferences);
   topbar.hidden = false;
   nav.hidden = false;
-  try {
-    state.children = await api.get('/api/children');
-  } catch (e) {
-    if (e.status === 401) {
-      // the session ended between the two requests: the login screen is already up
-      return;
-    }
-    state.children = [];
-    toast(t('error') + ': ' + (e.message || e));
+  state.children = children.status === 'fulfilled' ? children.value : [];
+  if (children.status === 'rejected') {
+    toast(t('error') + ': ' + (children.reason.message || children.reason));
   }
   restoreChild();
   buildChildSelect();
@@ -106,6 +105,15 @@ async function start() {
   renderRoute(main);
 }
 
+// The language chosen in settings, shown before anything of the session is drawn. Without an answer (offline with
+// nothing saved) this browser's copy stays.
+function showLanguage(preferences) {
+  if (preferences.status === 'fulfilled') {
+    setLang(preferences.value.language);
+    applyStaticLabels();
+  }
+}
+
 function closeMenuOnMobile() {
   if (window.matchMedia('(max-width: 760px)').matches) {
     nav.classList.add('closed');
@@ -114,13 +122,11 @@ function closeMenuOnMobile() {
 }
 
 setLang(lang());
-langSelect.value = lang();
 applyStaticLabels();
 setUnauthorizedHandler(showLogin);
 closeMenuOnMobile();
 
-langSelect.addEventListener('change', () => {
-  setLang(langSelect.value);
+onLangChosen(() => {
   applyStaticLabels();
   buildNav();
   renderRoute(main);
