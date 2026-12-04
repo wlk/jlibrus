@@ -41,6 +41,11 @@ public enum LibrusModule {
     /** Wiadomości: messages. */
     MESSAGES;
 
+    /** The modules whose entries have dates, shown in the calendar. */
+    public static List<LibrusModule> calendarModules() {
+        return Arrays.stream(values()).filter(m -> m.types().stream().anyMatch(EntryType::isCalendar)).toList();
+    }
+
     /** The entry types this module's data produces, in {@link EntryType} order. */
     public List<EntryType> types() {
         return Arrays.stream(EntryType.values()).filter(type -> type.module() == this).toList();

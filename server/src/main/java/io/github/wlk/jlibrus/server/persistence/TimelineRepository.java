@@ -18,6 +18,15 @@ public class TimelineRepository {
     private static final String COLUMNS =
             "child_id, entry_key, entry_type, title, detail, subject, author, occurs_on, added_at, noticed_at";
 
+    /**
+     * One placeholder per {@link EntryType}, so the statement is a constant; a type that is not asked for gets
+     * {@link #NO_TYPE} in its slot.
+     */
+    private static final int TYPE_SLOTS = 17;
+    private static final String NO_TYPE = "";
+    private static final String RECENT = "SELECT " + COLUMNS + " FROM timeline_entry WHERE child_id = ? AND entry_type IN "
+            + "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ORDER BY noticed_at DESC, entry_key LIMIT ?";
+
     private final Jdbc jdbc;
 
     @Inject
@@ -60,11 +69,15 @@ public class TimelineRepository {
         }, this::map);
     }
 
-    public List<TimelineEntry> findRecent(String childId, int limit) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM timeline_entry WHERE child_id = ? "
-                + "ORDER BY noticed_at DESC, entry_key LIMIT ?", s -> {
+    /** The child's newest {@code limit} entries of the given types, newest first. */
+    public List<TimelineEntry> findRecent(String childId, Set<EntryType> types, int limit) {
+        EntryType[] all = EntryType.values();
+        return jdbc.query(RECENT, s -> {
             s.setString(1, childId);
-            s.setInt(2, limit);
+            for (int slot = 0; slot < TYPE_SLOTS; slot++) {
+                s.setString(slot + 2, types.contains(all[slot]) ? all[slot].name() : NO_TYPE);
+            }
+            s.setInt(TYPE_SLOTS + 2, limit);
         }, this::map);
     }
 

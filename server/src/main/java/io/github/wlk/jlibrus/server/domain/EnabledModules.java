@@ -49,9 +49,9 @@ public record EnabledModules(List<LibrusModule> modules) {
     }
 
     /** Fails with {@link ModuleSwitchedOff} unless at least one of {@code candidates} is on. */
-    public void require(LibrusModule... candidates) {
-        if (!hasAny(List.of(candidates))) {
-            throw new ModuleSwitchedOff(List.of(candidates));
+    public void require(Collection<LibrusModule> candidates) {
+        if (!hasAny(candidates)) {
+            throw new ModuleSwitchedOff(List.copyOf(candidates));
         }
     }
 }

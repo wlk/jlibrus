@@ -69,8 +69,8 @@ class EnabledModulesTest {
     void requireFailsForASwitchedOffModuleOnly() {
         EnabledModules modules = EnabledModules.allExcept(EnumSet.of(LibrusModule.MESSAGES));
 
-        modules.require(LibrusModule.GRADES, LibrusModule.MESSAGES);
-        assertThatThrownBy(() -> modules.require(LibrusModule.MESSAGES))
+        modules.require(List.of(LibrusModule.GRADES, LibrusModule.MESSAGES));
+        assertThatThrownBy(() -> modules.require(List.of(LibrusModule.MESSAGES)))
                 .isInstanceOf(ModuleSwitchedOff.class)
                 .hasMessageContaining("MESSAGES");
     }
