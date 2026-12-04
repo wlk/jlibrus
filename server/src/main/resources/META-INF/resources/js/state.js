@@ -1,13 +1,20 @@
-// App state: the selected child (remembered per browser), the Librus modules that are on and the current route
-// (the URL hash). Imports no views, so views may import it without a cycle through the router.
+// App state: the selected child (remembered per browser), the Librus modules that are on, the dashboard layout and
+// the current route (the URL hash). Imports no views, so views may import it without a cycle through the router.
 const KEY = 'jlibrus.child';
 
 export const state = {
   children: [],
   childId: null,
   // ids of the Librus modules that are on (GET /api/modules); null until known, when nothing is hidden
-  modules: null
+  modules: null,
+  // how the dashboard shows the children (GET /api/preferences): 'combined' (every child together) or 'per_child'
+  dashboard: 'combined'
 };
+
+// Whether the dashboard shows one child at a time, the one picked in the switcher.
+export function dashboardPerChild() {
+  return state.dashboard === 'per_child';
+}
 
 // Modules with dated entries, shown in the calendar: the server's LibrusModule.calendarModules().
 export const CALENDAR_MODULES = ['TIMETABLE', 'EVENTS', 'HOMEWORK', 'PARENT_MEETINGS', 'FREE_DAYS', 'TEACHER_ABSENCES',

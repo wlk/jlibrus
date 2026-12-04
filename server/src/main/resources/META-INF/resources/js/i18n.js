@@ -3,6 +3,8 @@
 const DICT = {
   pl: {
     menu: 'Menu', child: 'Dziecko', language: 'Język', languageHelp: 'Język aplikacji na wszystkich urządzeniach.',
+    dashboardLayout: 'Układ pulpitu', dashboardLayoutHelp: 'Wszystkie dzieci na jednym ekranie albo każde osobno (wybierane na liście u góry). Na wszystkich urządzeniach.',
+    layout_combined: 'Wszystkie dzieci razem', layout_per_child: 'Każde dziecko osobno', saved: 'Zapisano.',
     login: 'Zaloguj', username: 'Użytkownik', password: 'Hasło', loginFailed: 'Nieprawidłowy login lub hasło (lub zbyt wiele prób).',
     logout: 'Wyloguj',
     dashboard: 'Pulpit', grades: 'Oceny', attendance: 'Frekwencja', timetable: 'Plan lekcji', calendar: 'Terminarz',
@@ -37,6 +39,8 @@ const DICT = {
   },
   en: {
     menu: 'Menu', child: 'Child', language: 'Language', languageHelp: 'Language of the app on every device.',
+    dashboardLayout: 'Dashboard layout', dashboardLayoutHelp: 'Every child on one screen, or each one separately (picked in the list at the top). On every device.',
+    layout_combined: 'All children together', layout_per_child: 'Each child separately', saved: 'Saved.',
     login: 'Sign in', username: 'User name', password: 'Password', loginFailed: 'Wrong user name or password (or too many attempts).',
     logout: 'Sign out',
     dashboard: 'Dashboard', grades: 'Grades', attendance: 'Attendance', timetable: 'Timetable', calendar: 'Calendar',

@@ -109,6 +109,9 @@ h2 { font-size: 17px; margin: 18px 0 8px; }
 h3 { font-size: 15px; margin: 12px 0 6px; }
 
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+/* one card per child on the combined dashboard: wide enough for a day of lessons */
+.grid.children { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); }
+.facts { margin-bottom: 12px; }
 
 .card {
   background: var(--surface);
@@ -143,6 +146,7 @@ h3 { font-size: 15px; margin: 12px 0 6px; }
 .chip.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); }
 .chip.danger { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 .chip.ok { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.chip.child { background: color-mix(in srgb, var(--primary) 18%, transparent); font-weight: 600; }
 
 .grade {
   display: inline-flex;
