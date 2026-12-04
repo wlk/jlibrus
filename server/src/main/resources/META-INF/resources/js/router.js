@@ -12,20 +12,33 @@ import * as messages from './views/messages.js';
 import * as announcements from './views/announcements.js';
 import * as behaviour from './views/behaviour.js';
 import * as settings from './views/settings.js';
+import { CALENDAR_MODULES, moduleOn } from './state.js';
 
-export const ROUTES = [
-  ['dashboard', dashboard], ['grades', grades], ['attendance', attendance], ['timetable', timetable],
-  ['calendar', calendar], ['homework', homework], ['messages', messages], ['announcements', announcements],
-  ['behaviour', behaviour], ['settings', settings]
+// [name, view, Librus modules it shows]: a view whose modules are all switched off is neither listed nor opened.
+// Dashboard and settings show no module of their own.
+const ALL_ROUTES = [
+  ['dashboard', dashboard, []], ['grades', grades, ['GRADES', 'DESCRIPTIVE_GRADES']],
+  ['attendance', attendance, ['ATTENDANCE', 'JUSTIFICATIONS']], ['timetable', timetable, ['TIMETABLE']],
+  ['calendar', calendar, CALENDAR_MODULES], ['homework', homework, ['HOMEWORK']], ['messages', messages, ['MESSAGES']],
+  ['announcements', announcements, ['ANNOUNCEMENTS']], ['behaviour', behaviour, ['NOTES', 'BEHAVIOUR']],
+  ['settings', settings, []]
 ];
 
-const VIEWS = Object.fromEntries(ROUTES);
+const VIEWS = Object.fromEntries(ALL_ROUTES.map(([name, view]) => [name, view]));
+
+/** [name, view] of every view the switched-on modules allow, in menu order. */
+export function routes() {
+  return ALL_ROUTES.filter(([, , modules]) => modules.length === 0 || moduleOn(...modules));
+}
 
 export function currentRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-  const name = VIEWS[parts[0]] ? parts[0] : 'dashboard';
+  const name = routes().some(([route]) => route === parts[0]) ? parts[0] : 'dashboard';
   return { name, params: parts.slice(1) };
 }
+
+// Librus does not offer the module to this account, or this installation switched it off.
+const MODULE_ERRORS = ['librus_module_unavailable', 'module_switched_off'];
 
 // Number of the newest render; an older one still waiting for the API must not show its result.
 let latest = 0;
@@ -38,7 +51,7 @@ export function supersedeRender() {
 function errorCard(error) {
   return h('div', { class: 'card error' },
     h('strong', {}, t('error') + ': '),
-    error.code === 'librus_module_unavailable' ? t('moduleUnavailable') : (error.message || String(error)));
+    MODULE_ERRORS.includes(error.code) ? t('moduleUnavailable') : (error.message || String(error)));
 }
 
 // Each render fills its own element, shown only if no newer render started meanwhile; later re-renders of a

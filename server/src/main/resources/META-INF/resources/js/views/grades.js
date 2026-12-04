@@ -1,10 +1,13 @@
 import { api } from '../api.js';
 import { empty, fmtDate, fmtDateTime, h, mount } from '../dom.js';
 import { t } from '../i18n.js';
-import { childPath } from '../state.js';
+import { childPath, moduleOn } from '../state.js';
 
 export async function render(container) {
-  const [subjects, descriptive] = await Promise.all([api.get(childPath('/grades')), api.get(childPath('/descriptive-grades'))]);
+  // a switched-off module is not asked for: its part of the screen stays out
+  const [subjects, descriptive] = await Promise.all([
+    moduleOn('GRADES') ? api.get(childPath('/grades')) : [],
+    moduleOn('DESCRIPTIVE_GRADES') ? api.get(childPath('/descriptive-grades')) : []]);
   mount(container,
     h('h1', {}, t('grades')),
     descriptive.length ? descriptiveCard(descriptive) : null,
