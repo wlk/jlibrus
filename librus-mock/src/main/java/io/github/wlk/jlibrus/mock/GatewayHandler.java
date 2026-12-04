@@ -82,33 +82,40 @@ final class GatewayHandler {
             return;
         }
         String resource = ex.path().substring(PREFIX.length());
-        if ("POST".equals(ex.method()) && resource.startsWith("SchoolNotices/MarkAsRead/")) {
-            ex.json(200, "{\"Status\":\"Ok\"}");
-            return;
-        }
-        if ("POST".equals(ex.method()) && resource.startsWith(PARTIAL_GRADES)) {
-            LocalDate today = LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
-            ex.json(200, new StudentExtras(account.get(), today).partialGrades().toString());
-            return;
-        }
-        if ("Auth/TokenInfo".equals(resource)) {
-            ex.json(200, "{\"UserIdentifier\":\"LID-" + account.get().seed() + "\",\"UserType\":5}");
-            return;
-        }
-        if (resource.startsWith("Auth/UserInfo/")) {
-            ex.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"LID-STUDENT-" + account.get().seed() + "\"}");
-            return;
-        }
         if (state.switchedOff(resource)) {
             ex.json(403, ACCESS_DENIED);
-            return;
+        } else if (!answeredSpecially(ex, account.get(), resource)) {
+            answerResource(ex, account.get(), resource);
         }
+    }
+
+    /** Actions and account lookups outside the plain resource table; false when the resource is not one of them. */
+    private boolean answeredSpecially(MockExchange ex, MockAccount account, String resource) {
+        boolean post = "POST".equals(ex.method());
+        if (post && resource.startsWith("SchoolNotices/MarkAsRead/")) {
+            ex.json(200, "{\"Status\":\"Ok\"}");
+        } else if (post && resource.startsWith(PARTIAL_GRADES)) {
+            ex.json(200, new StudentExtras(account, today()).partialGrades().toString());
+        } else if ("Auth/TokenInfo".equals(resource)) {
+            ex.json(200, "{\"UserIdentifier\":\"LID-" + account.seed() + "\",\"UserType\":5}");
+        } else if (resource.startsWith("Auth/UserInfo/")) {
+            ex.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"LID-STUDENT-" + account.seed() + "\"}");
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private void answerResource(MockExchange ex, MockAccount account, String resource) {
         Function<Context, JsonNode> producer = RESOURCES.get(resource);
         if (producer == null) {
             ex.json(404, "{\"Status\":\"Error\",\"Code\":\"Resource not found\"}");
             return;
         }
-        LocalDate today = LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
-        ex.json(200, producer.apply(new Context(account.get(), today, ex.query())).toString());
+        ex.json(200, producer.apply(new Context(account, today(), ex.query())).toString());
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
     }
 }
