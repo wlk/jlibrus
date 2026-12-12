@@ -26,11 +26,13 @@ class TransportEdgesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"199, false, false", "200, true, false", "299, true, false", "300, false, true", "399, false, true",
-            "400, false, false"})
-    void statusBoundaries(int status, boolean success, boolean redirect) {
+    @CsvSource({"199, false, false, false", "200, true, false, false", "299, true, false, false",
+            "300, false, true, false", "399, false, true, false", "400, false, false, true", "499, false, false, true",
+            "500, false, false, false"})
+    void statusBoundaries(int status, boolean success, boolean redirect, boolean clientError) {
         assertThat(result(status, "", true).isSuccess()).isEqualTo(success);
         assertThat(result(status, "", true).isRedirect()).isEqualTo(redirect);
+        assertThat(result(status, "", true).isClientError()).isEqualTo(clientError);
     }
 
     @Test
