@@ -63,10 +63,6 @@ public record SummaryWindow(Instant newSince, Instant newUntil, LocalDate upcomi
         return !noticedAt.isBefore(newSince) && noticedAt.isBefore(newUntil);
     }
 
-    public boolean isUpcoming(LocalDate day) {
-        return !day.isBefore(upcomingFrom) && !day.isAfter(upcomingTo);
-    }
-
     private static String weekKey(LocalDate day) {
         return String.format(Locale.ROOT, "%d-W%02d",
                 day.get(IsoFields.WEEK_BASED_YEAR), day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
