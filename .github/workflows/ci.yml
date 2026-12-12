@@ -177,25 +177,6 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: '1'
-      # TEMPORARY diagnostic (to be removed): Trivy reports base-image package versions although apt upgraded them.
-      - name: Diagnose Trivy package view
-        if: always()
-        env:
-          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
-        run: |
-          os_findings() {
-            trivy image --skip-db-update --skip-java-db-update --scanners vuln --pkg-types os --severity MEDIUM,HIGH,CRITICAL \
-              --ignore-unfixed --format json "$@" | jq -r '[.Results[]?.Vulnerabilities[]? | .PkgName + " " + .InstalledVersion] | unique | length as $n | "findings: \($n) " + (.[0:3] | join(", "))'
-          }
-          echo "== packages in the loaded image"
-          docker run --rm --entrypoint dpkg-query jlibrus/server:ci -W libc6 libgcc-s1 tar
-          echo "== daemon, restored fs cache"; os_findings jlibrus/server:ci
-          echo "== daemon, memory cache"; os_findings --cache-backend memory jlibrus/server:ci
-          docker save jlibrus/server:ci -o "$RUNNER_TEMP/server.tar"
-          echo "== saved tar, memory cache"; os_findings --cache-backend memory --input "$RUNNER_TEMP/server.tar"
-          echo "== cache lookups for the image layers (debug)"
-          trivy image --debug --skip-db-update --skip-java-db-update --scanners vuln --pkg-types os jlibrus/server:ci 2>&1 \
-            | grep -i -E "missing|cache|diff" | head -20
       - name: Validate compose file
         env:
           APP_PASSWORD: ci-only
