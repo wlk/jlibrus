@@ -21,10 +21,12 @@ COPY server server
 RUN ./gradlew --no-daemon --console=plain --offline :server:quarkusBuild :librus-mock:installDist -x test
 
 # Runtime base: Ubuntu security updates published after the base image was built, and no pebble
-# (an unused service manager whose bundled Go runtime trails security releases). A cached copy of this stage keeps
-# the packages of the day it was built, so CI and release builds never take it from the cache (no-cache-filters);
-# for a local rebuild use `docker buildx build --no-cache-filter runtime ...`.
+# (an unused service manager whose bundled Go runtime trails security releases). BuildKit caches the upgrade by what
+# this stage says, not by what the Ubuntu archive holds, so a cached copy keeps the packages of the day it ran, and so
+# does every stage built on it. OS_UPDATES_DATE is part of what the stage says: CI and release builds pass the current
+# UTC date, so their images miss at most one day of updates. Locally: --build-arg OS_UPDATES_DATE=$(date -u +%F).
 FROM eclipse-temurin:25-jre AS runtime
+ARG OS_UPDATES_DATE
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* /usr/bin/pebble \
