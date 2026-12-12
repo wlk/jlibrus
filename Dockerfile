@@ -21,7 +21,9 @@ COPY server server
 RUN ./gradlew --no-daemon --console=plain --offline :server:quarkusBuild :librus-mock:installDist -x test
 
 # Runtime base: Ubuntu security updates published after the base image was built, and no pebble
-# (an unused service manager whose bundled Go runtime trails security releases).
+# (an unused service manager whose bundled Go runtime trails security releases). A cached copy of this stage keeps
+# the packages of the day it was built, so CI and release builds never take it from the cache (no-cache-filters);
+# for a local rebuild use `docker buildx build --no-cache-filter runtime ...`.
 FROM eclipse-temurin:25-jre AS runtime
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \

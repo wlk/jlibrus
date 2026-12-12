@@ -146,6 +146,9 @@ jobs:
           tags: jlibrus/server:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # The runtime stage applies Ubuntu security updates; from the cache it would keep the packages of the
+          # build that first stored it for as long as the base image tag does not move.
+          no-cache-filters: runtime
       - name: Build mock image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
