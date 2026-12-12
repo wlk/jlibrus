@@ -7,7 +7,6 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.http.HttpTransport;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -17,9 +16,6 @@ import java.util.concurrent.locks.ReentrantLock;
  * password login. Failed logins back off exponentially so a wrong password never hammers Librus.
  */
 public final class SynergiaSession {
-
-    static final Duration FIRST_BACKOFF = Duration.ofMinutes(5);
-    static final Duration MAX_BACKOFF = Duration.ofHours(2);
 
     private final Credentials credentials;
     private final LibrusEndpoints endpoints;
@@ -32,9 +28,7 @@ public final class SynergiaSession {
 
     private int generation;
     private boolean loggedIn;
-    private Instant blockedUntil = Instant.EPOCH;
-    private Duration nextBackoff = FIRST_BACKOFF;
-    private LibrusException lastLoginFailure;
+    private LoginBackoff backoff = LoginBackoff.NONE;
 
     public SynergiaSession(Credentials credentials, LibrusEndpoints endpoints, HttpTransport http,
                            ObjectMapper json, Clock clock) {
@@ -139,25 +133,18 @@ public final class SynergiaSession {
 
     private void passwordLogin() {
         Instant now = clock.instant();
-        if (now.isBefore(blockedUntil)) {
-            throw lastLoginFailure;
+        if (backoff.blocks(now)) {
+            throw backoff.failure();
         }
         loggedIn = false;
         try {
             login.login(credentials);
-        } catch (LibrusException.InvalidCredentials | LibrusException.CaptchaRequired e) {
-            lastLoginFailure = e;
-            blockedUntil = now.plus(nextBackoff);
-            nextBackoff = min(nextBackoff.multipliedBy(2), MAX_BACKOFF);
+        } catch (LibrusException e) {
+            backoff = backoff.after(e, now);
             throw e;
         }
         loggedIn = true;
         generation++;
-        nextBackoff = FIRST_BACKOFF;
-        blockedUntil = Instant.EPOCH;
-    }
-
-    private static Duration min(Duration a, Duration b) {
-        return a.compareTo(b) <= 0 ? a : b;
+        backoff = LoginBackoff.NONE;
     }
 }
