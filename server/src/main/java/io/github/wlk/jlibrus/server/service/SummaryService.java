@@ -4,6 +4,7 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.Subscription;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.account.LibrusFailures;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.Summary;
@@ -364,7 +365,7 @@ public class SummaryService {
             } catch (LibrusException e) {
                 LOG.warnf("Agenda of %s unavailable for summary: %s", id, e.getMessage());
                 agendas.put(id, List.of());
-                degraded |= SyncService.isTransient(e);
+                degraded |= LibrusFailures.isTransient(e);
             } catch (RuntimeException e) {
                 LOG.errorf(e, "Agenda of %s unavailable for summary: unexpected error", id);
                 agendas.put(id, List.of());

@@ -5,6 +5,7 @@ import io.github.wlk.jlibrus.client.messages.Mailbox;
 import io.github.wlk.jlibrus.client.messages.MessageSummary;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.account.LibrusFailures;
 import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
@@ -60,7 +61,7 @@ public class SyncService {
         }
 
         static Result failed(String childId, LibrusException failure) {
-            return new Result(childId, 0, failure.getMessage(), isTransient(failure),
+            return new Result(childId, 0, failure.getMessage(), LibrusFailures.isTransient(failure),
                     RejectedLogin.isRejection(failure));
         }
     }
@@ -150,11 +151,6 @@ public class SyncService {
         }
     }
 
-    static boolean isTransient(LibrusException e) {
-        return !(e instanceof LibrusException.InvalidCredentials || e instanceof LibrusException.CaptchaRequired
-                || e instanceof LibrusException.ModuleUnavailable);
-    }
-
     private List<TimelineEntry> collect(String childId, List<MessageSummary> inbox) {
         StudentRecords records = data.records(childId);
         Directory directory = freshDirectory(childId, records);
@@ -183,7 +179,7 @@ public class SyncService {
             return Optional.of(data.messages(childId, Mailbox.INBOX, 1).items());
         } catch (LibrusException e) {
             LOG.debugf("Messages of %s unavailable: %s", childId, e.getMessage());
-            return isTransient(e) ? Optional.empty() : Optional.of(List.of());
+            return LibrusFailures.isTransient(e) ? Optional.empty() : Optional.of(List.of());
         }
     }
 }
