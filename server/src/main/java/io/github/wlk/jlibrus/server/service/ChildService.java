@@ -23,10 +23,12 @@ import org.jboss.logging.Logger;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** Read side for the UI: combines cached Librus data into display models. */
 @ApplicationScoped
@@ -62,11 +64,10 @@ public class ChildService {
         return children.ids();
     }
 
-    /** Child id to display name, in configuration order, with the same fallback as {@link #list()}. */
+    /** Child id to display name, in configuration order, with the same fallback as {@link #list()}; unmodifiable. */
     public Map<String, String> names() {
-        Map<String, String> names = new LinkedHashMap<>();
-        list().forEach(child -> names.put(child.id(), child.name()));
-        return names;
+        return Collections.unmodifiableMap(list().stream()
+                .collect(Collectors.toMap(ChildView::id, ChildView::name, (earlier, later) -> later, LinkedHashMap::new)));
     }
 
     private ChildView childOrFallback(String id) {

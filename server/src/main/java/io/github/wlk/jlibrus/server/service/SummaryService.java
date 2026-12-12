@@ -24,7 +24,9 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -338,8 +340,15 @@ public class SummaryService {
         return build(subscription, frequency, window, gather(window));
     }
 
+    /** The data a run sends with, kept unchanged for its retries; {@code names} keeps the children's order. */
     private record Context(Map<String, String> names, List<TimelineEntry> news, Map<String, List<AgendaItem>> agendas,
                            boolean degraded) {
+        Context {
+            names = Collections.unmodifiableMap(new LinkedHashMap<>(names));
+            news = List.copyOf(news);
+            agendas = Map.copyOf(agendas);
+        }
+
         Context asDegraded() {
             return new Context(names, news, agendas, true);
         }

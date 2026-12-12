@@ -64,6 +64,17 @@ class ChildServiceTest {
     }
 
     @Test
+    void namesFollowTheConfigurationAndCannotBeChangedByWhoeverReadsThem() {
+        ChildService service = new ChildService(children, readable(new LibrusException.ServiceUnavailable("down")),
+                noTimeline(), at("2026-11-23T08:00:00Z"));
+
+        Map<String, String> names = service.names();
+
+        assertThat(names).containsExactly(Map.entry("1111111u", "Ala"), Map.entry("2222222u", "Ola Kowalska"));
+        assertThat(names).isUnmodifiable();
+    }
+
+    @Test
     void childWhoseLibrusFailsIsAskedOnceForTheFamilyDashboardAndShownWithTheReason() {
         List<String> asked = new ArrayList<>();
         LibrusData down = new LibrusData(children, null, EnabledModules.all()) {

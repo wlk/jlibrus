@@ -2,11 +2,14 @@ package io.github.wlk.jlibrus.server.domain.view;
 
 import io.github.wlk.jlibrus.client.model.LuckyNumber;
 import io.github.wlk.jlibrus.server.domain.EntryType;
+import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.ical.When;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +54,24 @@ class DashboardTest {
         assertThat(dashboard.today()).isEqualTo(TODAY);
         assertThat(dashboard.lessonsDay()).isEqualTo(TODAY.plusDays(3));
         assertThat(dashboard.unreadMessages()).isEqualTo(2);
+    }
+
+    @Test
+    void listsCannotBeChangedLaterByWhoeverMadeThemOrByWhoeverReadsThem() {
+        List<RecordViews.LessonView> lessons = new ArrayList<>();
+        List<RecordViews.AgendaView> upcoming = new ArrayList<>();
+        List<TimelineEntry> recent = new ArrayList<>();
+        Dashboard dashboard = new Dashboard(OLA, TODAY, TODAY, lessons, upcoming, null, null, recent);
+        lessons.add(new RecordViews.LessonView(TODAY, 1, null, null, "Matematyka", null, null, null, null, null));
+        upcoming.add(RecordViews.agenda(item("test", EntryType.EVENT)));
+        recent.add(new TimelineEntry("ola", "k", EntryType.GRADE, "5", null, null, null, TODAY, null, Instant.EPOCH));
+
+        assertThat(dashboard.lessons()).isEmpty();
+        assertThat(dashboard.upcoming()).isEmpty();
+        assertThat(dashboard.recent()).isEmpty();
+        assertThat(dashboard.lessons()).isUnmodifiable();
+        assertThat(dashboard.upcoming()).isUnmodifiable();
+        assertThat(dashboard.recent()).isUnmodifiable();
     }
 
     private static Dashboard dashboard(List<AgendaItem> agenda, Optional<LuckyNumber> luckyNumber) {

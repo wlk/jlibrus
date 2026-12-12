@@ -25,6 +25,12 @@ public record Dashboard(ChildView child, LocalDate today, LocalDate lessonsDay, 
     /** Items coming up are shown for a week ahead. */
     static final int UPCOMING_DAYS = 7;
 
+    public Dashboard {
+        lessons = List.copyOf(lessons);
+        upcoming = List.copyOf(upcoming);
+        recent = List.copyOf(recent);
+    }
+
     /** The last day whose items the dashboard shows as coming up. */
     public static LocalDate upcomingUntil(LocalDate today) {
         return today.plusDays(UPCOMING_DAYS);
