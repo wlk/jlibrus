@@ -56,11 +56,16 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
         return new OutgoingMessage(recipientIds, topic, text, messageNumber(replyToId));
     }
 
-    private static long messageNumber(String id) {
-        try {
-            return Long.parseLong(id);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("replyToId must be numeric", e);
+    /**
+     * The number of a message id as {@link Identifiers#isNumericId} accepts it (1-18 ASCII digits, which always fit a
+     * long).
+     *
+     * @throws IllegalArgumentException for anything else
+     */
+    private static long messageNumber(String id) throws IllegalArgumentException {
+        if (!Identifiers.isNumericId(id)) {
+            throw new IllegalArgumentException("replyToId must be numeric");
         }
+        return Long.parseLong(id);
     }
 }

@@ -130,6 +130,7 @@ class ChildrenApiIT {
         send("Re: zebranie (API)", "7003").then().statusCode(200);
         send("Nowy wątek (API)", " ").then().statusCode(200).body("messageId", notNullValue());
         send("Zła odpowiedź (API)", "abc").then().statusCode(400).body("error", equalTo("invalid_request"));
+        send("Odpowiedź ze znakiem (API)", "+7003").then().statusCode(400).body("error", equalTo("invalid_request"));
 
         assertThat(MockLibrusResource.mock().state().sentMessages())
                 .filteredOn(sent -> sent.topic().endsWith("(API)"))

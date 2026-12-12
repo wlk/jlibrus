@@ -79,7 +79,8 @@ class MessageTextTest {
         assertThat(OutgoingMessage.reply(List.of("1"), "t", "x", "123456789012345678").replyToId())
                 .isEqualTo(123_456_789_012_345_678L);
 
-        for (String notAMessage : new String[] {"abc", "", " 7", "12.5", "-5", "99999999999999999999", null}) {
+        for (String notAMessage : new String[] {"abc", "", " 7", "12.5", "-5", "+5", "٣", "1234567890123456789",
+                "99999999999999999999", null}) {
             assertThatThrownBy(() -> OutgoingMessage.reply(List.of("1"), "t", "x", notAMessage))
                     .as(String.valueOf(notAMessage)).isInstanceOf(IllegalArgumentException.class);
         }
