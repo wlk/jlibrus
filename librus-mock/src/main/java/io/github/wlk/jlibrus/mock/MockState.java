@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Server-side sessions of the mock, with knobs tests use to simulate expiry. */
 public final class MockState {
@@ -19,6 +20,9 @@ public final class MockState {
     public static final Duration TOKEN_TTL = Duration.ofMinutes(10);
 
     private record Token(String login, Instant expiresAt) {
+        boolean validAt(Instant now) {
+            return expiresAt.isAfter(now);
+        }
     }
 
     private final Clock clock;
@@ -30,6 +34,7 @@ public final class MockState {
     private final Map<String, String> messageSessions = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> readMessages = new ConcurrentHashMap<>();
     private final List<SentRecord> sent = new CopyOnWriteArrayList<>();
+    private final AtomicLong lastSentId = new AtomicLong(900_000L);
     private final AtomicInteger passwordLogins = new AtomicInteger();
     private volatile boolean outage;
     private final Set<String> switchedOff = ConcurrentHashMap.newKeySet();
@@ -101,14 +106,15 @@ public final class MockState {
         return token;
     }
 
-    /** Login of a valid token; using a token slides its expiry like Librus does. */
+    /**
+     * Login of a valid token; using a token slides its expiry like Librus does. The slide is one atomic step, so
+     * a concurrent {@link #expireTokens()} cannot be undone by it.
+     */
     Optional<String> tokenLogin(String token) {
-        Token found = token == null ? null : tokens.get(token);
-        if (found == null || !found.expiresAt().isAfter(clock.instant())) {
-            return Optional.empty();
-        }
-        tokens.put(token, new Token(found.login(), clock.instant().plus(TOKEN_TTL)));
-        return Optional.of(found.login());
+        Instant now = clock.instant();
+        Token used = tokens.computeIfPresent(token,
+                (key, found) -> found.validAt(now) ? new Token(found.login(), now.plus(TOKEN_TTL)) : found);
+        return Optional.ofNullable(used).filter(t -> t.validAt(now)).map(Token::login);
     }
 
     String newMessageSession(String login) {
@@ -130,7 +136,7 @@ public final class MockState {
     }
 
     long recordSent(String login, List<String> recipients, String topic, String text, String replyTo) {
-        long id = 900_000L + sent.size() + 1;
+        long id = lastSentId.incrementAndGet();
         sent.add(new SentRecord(login, id, List.copyOf(recipients), topic, text, replyTo, clock.instant()));
         return id;
     }
