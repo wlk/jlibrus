@@ -10,10 +10,11 @@ import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.parse.Json;
 import io.github.wlk.jlibrus.client.session.SynergiaSession;
 
-import java.util.HashSet;
+import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The messages module ("Wiadomości"). It has its own session, opened from a Synergia session via
@@ -61,12 +62,12 @@ public final class MessagesClient {
 
     /** Lists every recipient of every offered staff group, each person once; groups this account may not read are skipped. */
     public List<Recipient> allRecipients() {
-        Set<String> seen = new HashSet<>();
-        return recipientGroups().stream()
+        Map<String, Recipient> firstByAccount = recipientGroups().stream()
                 .filter(group -> !RecipientGroups.SKIPPED.contains(group.id()))
                 .flatMap(group -> MessageParser.recipients(Json.orMissing(() -> read(recipientsPath(group))), group).stream())
-                .filter(recipient -> seen.add(recipient.accountId()))
-                .toList();
+                .collect(Collectors.toMap(Recipient::accountId, recipient -> recipient, (first, later) -> first,
+                        LinkedHashMap::new));
+        return List.copyOf(firstByAccount.values());
     }
 
     private static String recipientsPath(RecipientGroup group) {
@@ -99,9 +100,8 @@ public final class MessagesClient {
     private SentMessage sendOnce(OutgoingMessage message) {
         read("/me");
         String path = message.replyToId() == null ? "/messages" : "/messages/reply";
-        HttpResult result = session.http().sendJson("POST",
-                session.endpoints().messagesPath(API + path), body(message));
-        if (result.status() >= 400 && result.status() < 500) {
+        HttpResult result = session.http().sendJson("POST", uri(path), body(message));
+        if (result.isClientError()) {
             throw new LibrusException.ProtocolError("Librus refused the message (HTTP " + result.status()
                     + "); it was not sent");
         }
@@ -161,13 +161,25 @@ public final class MessagesClient {
     }
 
     private HttpResult get(String path) {
-        return session.http().get(session.endpoints().messagesPath(API + path), Map.of("Accept", "application/json"));
+        return session.http().getJson(uri(path));
     }
 
+    private URI uri(String path) {
+        return session.endpoints().messagesPath(API + path);
+    }
+
+    /** The module refused the session (a 4xx other than "not found" or "slow down") or showed a page instead of JSON. */
     static boolean needsNewSession(HttpResult result) {
-        int status = result.status();
-        boolean clientError = status >= 400 && status < 500 && status != 404 && status != 429;
-        return clientError || (result.isSuccess() && !result.body().isBlank() && !result.looksLikeJson());
+        return isRefusal(result) || isPageInsteadOfJson(result);
+    }
+
+    private static boolean isRefusal(HttpResult result) {
+        return result.isClientError() && result.status() != 404 && result.status() != 429;
+    }
+
+    /** A blank success is fine: some calls answer without a body. */
+    private static boolean isPageInsteadOfJson(HttpResult result) {
+        return result.isSuccess() && !result.body().isBlank() && !result.looksLikeJson();
     }
 
     private JsonNode classify(String path, HttpResult result) {

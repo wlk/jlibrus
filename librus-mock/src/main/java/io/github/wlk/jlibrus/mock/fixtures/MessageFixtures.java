@@ -2,6 +2,8 @@ package io.github.wlk.jlibrus.mock.fixtures;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.wlk.jlibrus.mock.MockLibrus;
+import io.github.wlk.jlibrus.mock.MockState;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -57,10 +59,7 @@ public final class MessageFixtures {
             }
             item.putArray("tags");
         });
-        ObjectNode root = Nodes.object();
-        root.set("data", data);
-        root.put("total", all.size());
-        return root;
+        return Nodes.root("data", data).put("total", all.size());
     }
 
     public ObjectNode detail(Received m, LocalDateTime readAt) {
@@ -76,9 +75,7 @@ public final class MessageFixtures {
             attachments.addObject().put("id", "55").put("filename", "plan-zebrania.pdf");
         }
         data.putArray("receivers");
-        ObjectNode root = Nodes.object();
-        root.set("data", data);
-        return root;
+        return Nodes.root("data", data);
     }
 
     public static ObjectNode receiverTypes() {
@@ -87,9 +84,7 @@ public final class MessageFixtures {
         list.addObject().put("id", "teachers").put("name", "Nauczyciele");
         list.addObject().put("id", "secretary").put("name", "Sekretariat");
         list.addObject().put("id", "parentsCouncil").put("name", "Rada rodziców");
-        ObjectNode root = Nodes.object();
-        root.putObject("data").set("list", list);
-        return root;
+        return Nodes.root("data", Nodes.root("list", list));
     }
 
     public static ObjectNode receivers(String group) {
@@ -102,9 +97,32 @@ public final class MessageFixtures {
         };
         staff.forEach(s -> receivers.addObject().put("accountId", String.valueOf(s.id()))
                 .put("label", s.last() + " " + s.first()));
-        ObjectNode root = Nodes.object();
-        root.set("receivers", receivers);
-        return root;
+        return Nodes.root("receivers", receivers);
+    }
+
+    /** The outbox: every message the account sent through the mock. */
+    public static ObjectNode outbox(List<MockState.SentRecord> sent) {
+        ArrayNode data = Nodes.array();
+        sent.forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
+                .put("receiverName", s.recipients().toString())
+                .put("topic", s.topic()).put("content", base64(s.text()))
+                .put("sendDate", sendDate(s))
+                .putNull("readDate").put("isAnyFileAttached", false));
+        return Nodes.root("data", data).put("total", data.size());
+    }
+
+    public static ObjectNode sentDetail(MockState.SentRecord s) {
+        ObjectNode data = Nodes.object().put("messageId", String.valueOf(s.id())).put("topic", s.topic())
+                .put("Message", base64(s.text())).put("sendDate", sendDate(s))
+                .put("noReply", 0);
+        data.putArray("attachments");
+        ArrayNode receivers = data.putArray("receivers");
+        s.recipients().forEach(r -> receivers.addObject().put("receiverId", r).put("name", "Odbiorca " + r).put("readed", ""));
+        return Nodes.root("data", data);
+    }
+
+    private static String sendDate(MockState.SentRecord s) {
+        return Nodes.timestamp(LocalDateTime.ofInstant(s.at(), MockLibrus.ZONE));
     }
 
     static String base64(String text) {

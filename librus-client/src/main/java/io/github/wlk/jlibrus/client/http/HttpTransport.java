@@ -28,8 +28,16 @@ public final class HttpTransport {
     public static final String DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 
+    /** How long connecting may take unless configured otherwise. */
+    public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+
+    /** How long one request may take unless configured otherwise. */
+    public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
     /** Requests a hand-walked redirect chain may take before it counts as a loop. */
     public static final int MAX_REDIRECTS = 10;
+
+    private static final String JSON = "application/json";
 
     private final HttpClient client;
     private final CookieJar cookies;
@@ -48,7 +56,7 @@ public final class HttpTransport {
     }
 
     public static HttpTransport withDefaults() {
-        return new HttpTransport(DEFAULT_USER_AGENT, Duration.ofSeconds(10), Duration.ofSeconds(30));
+        return new HttpTransport(DEFAULT_USER_AGENT, DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT);
     }
 
     public HttpResult get(URI uri, Map<String, String> headers) {
@@ -57,6 +65,11 @@ public final class HttpTransport {
 
     public HttpResult get(URI uri) {
         return get(uri, Map.of());
+    }
+
+    /** GET that asks for JSON ({@code Accept: application/json}). */
+    public HttpResult getJson(URI uri) {
+        return get(uri, Map.of("Accept", JSON));
     }
 
     /**
@@ -92,7 +105,7 @@ public final class HttpTransport {
     }
 
     public HttpResult sendJson(String method, URI uri, String json) {
-        Map<String, String> headers = Map.of("Content-Type", "application/json", "Accept", "application/json");
+        Map<String, String> headers = Map.of("Content-Type", JSON, "Accept", JSON);
         return send(base(uri, headers)
                 .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))

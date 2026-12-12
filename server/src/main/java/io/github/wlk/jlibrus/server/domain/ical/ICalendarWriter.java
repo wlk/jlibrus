@@ -1,6 +1,5 @@
 package io.github.wlk.jlibrus.server.domain.ical;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -98,7 +97,7 @@ public final class ICalendarWriter {
         int i = 0;
         while (i < content.length()) {
             int codePoint = content.codePointAt(i);
-            int size = new String(Character.toChars(codePoint)).getBytes(StandardCharsets.UTF_8).length;
+            int size = utf8Octets(codePoint);
             if (octets + size > MAX_LINE_OCTETS) {
                 out.append(CRLF).append(' ');
                 octets = 1;
@@ -108,5 +107,16 @@ public final class ICalendarWriter {
             i += Character.charCount(codePoint);
         }
         return out.toString();
+    }
+
+    /** Octets the code point takes in UTF-8. A lone surrogate counts as one: the encoder writes it as {@code ?}. */
+    private static int utf8Octets(int codePoint) {
+        if (codePoint < 0x80 || Character.isSurrogate((char) codePoint)) {
+            return 1;
+        }
+        if (codePoint < 0x800) {
+            return 2;
+        }
+        return codePoint < 0x10000 ? 3 : 4;
     }
 }

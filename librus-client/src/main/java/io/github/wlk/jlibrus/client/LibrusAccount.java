@@ -258,8 +258,8 @@ public final class LibrusAccount {
         private final Credentials credentials;
         private LibrusEndpoints endpoints = LibrusEndpoints.production();
         private String userAgent = HttpTransport.DEFAULT_USER_AGENT;
-        private Duration connectTimeout = Duration.ofSeconds(10);
-        private Duration requestTimeout = Duration.ofSeconds(30);
+        private Duration connectTimeout = HttpTransport.DEFAULT_CONNECT_TIMEOUT;
+        private Duration requestTimeout = HttpTransport.DEFAULT_REQUEST_TIMEOUT;
         private Clock clock = Clock.systemUTC();
 
         private Builder(Credentials credentials) {

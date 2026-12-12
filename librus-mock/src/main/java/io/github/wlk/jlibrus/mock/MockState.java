@@ -3,14 +3,16 @@ package io.github.wlk.jlibrus.mock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Server-side sessions of the mock, with knobs tests use to simulate expiry. */
 public final class MockState {
@@ -19,17 +21,21 @@ public final class MockState {
     public static final Duration TOKEN_TTL = Duration.ofMinutes(10);
 
     private record Token(String login, Instant expiresAt) {
+        boolean validAt(Instant now) {
+            return expiresAt.isAfter(now);
+        }
     }
 
     private final Clock clock;
     private final Map<String, MockAccount> accounts = new ConcurrentHashMap<>();
     private final Map<String, String> pendingLogins = new ConcurrentHashMap<>();
-    private final Map<String, String> codes = new ConcurrentHashMap<>();
-    private final Map<String, String> synergiaSessions = new ConcurrentHashMap<>();
+    private final IdRegistry codes = new IdRegistry();
+    private final IdRegistry synergiaSessions = new IdRegistry();
     private final Map<String, Token> tokens = new ConcurrentHashMap<>();
-    private final Map<String, String> messageSessions = new ConcurrentHashMap<>();
+    private final IdRegistry messageSessions = new IdRegistry();
     private final Map<String, Set<String>> readMessages = new ConcurrentHashMap<>();
     private final List<SentRecord> sent = new CopyOnWriteArrayList<>();
+    private final AtomicLong lastSentId = new AtomicLong(900_000L);
     private final AtomicInteger passwordLogins = new AtomicInteger();
     private volatile boolean outage;
     private final Set<String> switchedOff = ConcurrentHashMap.newKeySet();
@@ -44,20 +50,21 @@ public final class MockState {
         accounts.forEach(a -> this.accounts.put(a.login(), a));
     }
 
-    public Clock clock() {
-        return clock;
+    /** Wall-clock time at the school (Librus shows local times). */
+    LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), MockLibrus.ZONE);
+    }
+
+    LocalDate today() {
+        return now().toLocalDate();
     }
 
     public Optional<MockAccount> account(String login) {
         return Optional.ofNullable(accounts.get(login));
     }
 
-    public List<MockAccount> accounts() {
-        return List.copyOf(accounts.values());
-    }
-
     String newApiSession() {
-        String id = random();
+        String id = IdRegistry.randomId();
         pendingLogins.put(id, "");
         return id;
     }
@@ -76,49 +83,44 @@ public final class MockState {
     }
 
     String issueCode(String login) {
-        String code = random();
-        codes.put(code, login);
-        return code;
+        return codes.issue(login);
     }
 
     Optional<String> redeemCode(String code) {
-        return Optional.ofNullable(codes.remove(code));
+        return codes.take(code);
     }
 
     String newSynergiaSession(String login) {
-        String id = random();
-        synergiaSessions.put(id, login);
-        return id;
+        return synergiaSessions.issue(login);
     }
 
     Optional<String> synergiaLogin(String sessionId) {
-        return Optional.ofNullable(sessionId).map(synergiaSessions::get);
+        return synergiaSessions.find(sessionId);
     }
 
     String newToken(String login) {
-        String token = random();
+        String token = IdRegistry.randomId();
         tokens.put(token, new Token(login, clock.instant().plus(TOKEN_TTL)));
         return token;
     }
 
-    /** Login of a valid token; using a token slides its expiry like Librus does. */
+    /**
+     * Login of a valid token; using a token slides its expiry like Librus does. The slide is one atomic step, so
+     * a concurrent {@link #expireTokens()} cannot be undone by it.
+     */
     Optional<String> tokenLogin(String token) {
-        Token found = token == null ? null : tokens.get(token);
-        if (found == null || !found.expiresAt().isAfter(clock.instant())) {
-            return Optional.empty();
-        }
-        tokens.put(token, new Token(found.login(), clock.instant().plus(TOKEN_TTL)));
-        return Optional.of(found.login());
+        Instant now = clock.instant();
+        Token used = tokens.computeIfPresent(token,
+                (key, found) -> found.validAt(now) ? new Token(found.login(), now.plus(TOKEN_TTL)) : found);
+        return Optional.ofNullable(used).filter(t -> t.validAt(now)).map(Token::login);
     }
 
     String newMessageSession(String login) {
-        String id = random();
-        messageSessions.put(id, login);
-        return id;
+        return messageSessions.issue(login);
     }
 
     Optional<String> messageLogin(String sessionId) {
-        return Optional.ofNullable(sessionId).map(messageSessions::get);
+        return messageSessions.find(sessionId);
     }
 
     void markRead(String login, String messageId) {
@@ -130,7 +132,7 @@ public final class MockState {
     }
 
     long recordSent(String login, List<String> recipients, String topic, String text, String replyTo) {
-        long id = 900_000L + sent.size() + 1;
+        long id = lastSentId.incrementAndGet();
         sent.add(new SentRecord(login, id, List.copyOf(recipients), topic, text, replyTo, clock.instant()));
         return id;
     }
@@ -179,9 +181,5 @@ public final class MockState {
     /** Simulates the messages module dropping its own session. */
     public void expireMessageSessions() {
         messageSessions.clear();
-    }
-
-    private static String random() {
-        return UUID.randomUUID().toString().replace("-", "");
     }
 }

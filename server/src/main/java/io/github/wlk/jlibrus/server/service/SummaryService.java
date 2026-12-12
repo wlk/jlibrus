@@ -1,9 +1,9 @@
 package io.github.wlk.jlibrus.server.service;
 
-import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.Subscription;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.account.LibrusFailures;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
 import io.github.wlk.jlibrus.server.domain.summary.Summary;
@@ -24,14 +24,13 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.EnumMap;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Builds and mails daily/weekly/monthly summaries.
@@ -61,7 +60,7 @@ public class SummaryService {
     private final SubscriptionRepository subscriptions;
     private final DispatchRepository dispatches;
     private final TimelineRepository timeline;
-    private final SettingRepository settings;
+    private final SummaryRunStore runs;
     private final ChildService childService;
     private final SyncService sync;
     private final Mailer mailer;
@@ -84,7 +83,7 @@ public class SummaryService {
         this.subscriptions = subscriptions;
         this.dispatches = dispatches;
         this.timeline = timeline;
-        this.settings = settings;
+        this.runs = new SummaryRunStore(settings);
         this.childService = childService;
         this.sync = sync;
         this.mailer = mailer;
@@ -124,7 +123,7 @@ public class SummaryService {
      * holds what the sync just noticed (typically what an outage held back).
      */
     private synchronized void retry(Frequency frequency) {
-        pending(frequency).ifPresent(run -> {
+        runs.pending(frequency).ifPresent(run -> {
             if (run.delivered()) {
                 attempt(run.retried(), this::syncDegraded);
                 return;
@@ -139,15 +138,8 @@ public class SummaryService {
      * run still ends. Another sync running is expected; anything else is a fault and is logged with its stack trace.
      */
     private boolean syncDegraded() {
-        try {
-            return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
-        } catch (LibrusException e) {
-            LOG.warnf("Sync for summaries could not run: %s", e.getMessage());
-            return true;
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Sync for summaries failed unexpectedly; summaries are postponed");
-            return true;
-        }
+        return LibrusFallback.read(LOG, "Sync for summaries could not run",
+                () -> sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure), e -> true, e -> true);
     }
 
     /** Sends the summary of {@code frequency} now, in a single attempt; returns how many were mailed. */
@@ -160,8 +152,8 @@ public class SummaryService {
      * {@code singleAttempt} (a manual run) it sends whatever data is available and is not retried.
      */
     public synchronized int sendDue(Frequency frequency, Instant at, boolean singleAttempt) {
-        pending(frequency).ifPresent(this::logSuperseded);
-        Instant until = until(frequency).orElse(null);
+        runs.pending(frequency).ifPresent(this::logSuperseded);
+        Instant until = runs.until(frequency).orElse(null);
         return attempt(singleAttempt
                 ? SummaryRun.once(frequency, at, context.zone(), until)
                 : SummaryRun.scheduled(frequency, at, context.zone(), until), this::syncDegraded);
@@ -169,7 +161,7 @@ public class SummaryService {
 
     /** Stores the run, then attempts it; a last attempt that throws ends the run instead of leaving it stored. */
     private int attempt(SummaryRun run, BooleanSupplier syncDegraded) {
-        settings.put(runKey(run.frequency()), run.encode());
+        runs.store(run);
         try {
             return attemptStored(run, syncDegraded);
         } catch (RuntimeException e) {
@@ -191,7 +183,7 @@ public class SummaryService {
             return 0;
         }
         SummaryRun delivering = run.delivering();
-        settings.put(runKey(run.frequency()), delivering.encode());
+        runs.store(delivering);
         Deliveries deliveries = deliverDue(run.frequency(), window, data);
         finish(delivering, window, data, deliveries);
         return deliveries.sent();
@@ -215,7 +207,7 @@ public class SummaryService {
     }
 
     private void forget(Frequency frequency) {
-        settings.remove(runKey(frequency));
+        runs.finish(frequency);
         sentWith.remove(frequency);
     }
 
@@ -236,31 +228,13 @@ public class SummaryService {
         return degraded ? data.asDegraded() : data;
     }
 
-    private Optional<SummaryRun> pending(Frequency frequency) {
-        return readable(runKey(frequency), value -> SummaryRun.decode(frequency, value),
-                "an unfinished run, if there was one, is not retried");
-    }
-
-    private Optional<Instant> until(Frequency frequency) {
-        return readable(untilKey(frequency), SummaryRun::decodeInstant,
-                "the next summary covers one period only, so entries noticed before it may never be mailed");
-    }
-
-    /** A stored value that cannot be read is dropped and reads as absent, so it cannot stop a frequency for good. */
-    private <T> Optional<T> readable(String key, Function<String, Optional<T>> decode, String consequence) {
-        Optional<String> stored = settings.get(key);
-        Optional<T> value = stored.flatMap(decode);
-        if (stored.isPresent() && value.isEmpty()) {
-            LOG.warnf("Dropping unreadable stored setting %s (%s): %s", key, consequence, stored.get());
-            settings.remove(key);
-        }
-        return value;
-    }
-
-    /** Advances for the first claimed subscriber; if that fails the claim is given back, so a retry serves them. */
+    /**
+     * Moves the end of "new" once it is certain that someone is served: for the first claimed subscriber. If that
+     * fails the claim is given back, so a retry serves them.
+     */
     private void advanceOrRelease(Subscription claimed, Frequency frequency, SummaryWindow window) {
         try {
-            advanceUntil(frequency, window);
+            runs.advanceUntil(frequency, window);
         } catch (RuntimeException e) {
             releaseAfter(e, claimed, frequency, window);
             throw e;
@@ -278,11 +252,6 @@ public class SummaryService {
         }
     }
 
-    /** Moves the end of "new" to the end of this window, once it is certain that someone is served with it. */
-    private void advanceUntil(Frequency frequency, SummaryWindow window) {
-        settings.put(untilKey(frequency), window.advance(until(frequency).orElse(null)).toString());
-    }
-
     private Deliveries deliverDue(Frequency frequency, SummaryWindow window, Context data) {
         int sent = 0;
         int failed = 0;
@@ -290,7 +259,7 @@ public class SummaryService {
         boolean advanced = wanting.isEmpty();
         if (advanced) {
             // nobody to serve: nothing is held back for anyone, so a later subscriber starts from here
-            advanceUntil(frequency, window);
+            runs.advanceUntil(frequency, window);
         }
         for (Subscription subscription : wanting) {
             if (dispatches.claim(subscription.id(), frequency, window.periodKey(), context.clock().instant())) {
@@ -304,18 +273,6 @@ public class SummaryService {
             }
         }
         return new Deliveries(sent, failed);
-    }
-
-    private static String untilKey(Frequency frequency) {
-        return settingKey(frequency, "until");
-    }
-
-    private static String runKey(Frequency frequency) {
-        return settingKey(frequency, "run");
-    }
-
-    private static String settingKey(Frequency frequency, String name) {
-        return "summary." + frequency.name().toLowerCase(Locale.ROOT) + "." + name;
     }
 
     private Delivery deliver(Subscription subscription, Frequency frequency, SummaryWindow window, Context data) {
@@ -345,33 +302,40 @@ public class SummaryService {
         return build(subscription, frequency, window, gather(window));
     }
 
+    /** The data a run sends with, kept unchanged for its retries; {@code names} keeps the children's order. */
     private record Context(Map<String, String> names, List<TimelineEntry> news, Map<String, List<AgendaItem>> agendas,
                            boolean degraded) {
+        Context {
+            names = Collections.unmodifiableMap(new LinkedHashMap<>(names));
+            news = List.copyOf(news);
+            agendas = Map.copyOf(agendas);
+        }
+
         Context asDegraded() {
             return new Context(names, news, agendas, true);
         }
+    }
+
+    /** One child's agenda for a summary; {@code degraded} when it may miss items that a later read would find. */
+    private record AgendaRead(String childId, List<AgendaItem> items, boolean degraded) {
     }
 
     private Context gather(SummaryWindow window) {
         Map<String, String> names = childService.names();
         List<TimelineEntry> news = timeline.findNoticed(window.newSince(), window.newUntil()).stream()
                 .filter(e -> context.modules().shows(e.type())).toList();
-        Map<String, List<AgendaItem>> agendas = new HashMap<>();
-        boolean degraded = false;
-        for (String id : names.keySet()) {
-            try {
-                agendas.put(id, childService.agenda(id, window.upcomingFrom(), window.upcomingTo()));
-            } catch (LibrusException e) {
-                LOG.warnf("Agenda of %s unavailable for summary: %s", id, e.getMessage());
-                agendas.put(id, List.of());
-                degraded |= SyncService.isTransient(e);
-            } catch (RuntimeException e) {
-                LOG.errorf(e, "Agenda of %s unavailable for summary: unexpected error", id);
-                agendas.put(id, List.of());
-                degraded = true;
-            }
-        }
-        return new Context(names, news, agendas, degraded);
+        List<AgendaRead> reads = names.keySet().stream().map(id -> agenda(id, window)).toList();
+        Map<String, List<AgendaItem>> agendas = reads.stream()
+                .collect(Collectors.toUnmodifiableMap(AgendaRead::childId, AgendaRead::items));
+        return new Context(names, news, agendas, reads.stream().anyMatch(AgendaRead::degraded));
+    }
+
+    /** A child whose agenda cannot be read gets none; the data is degraded unless the failure lasts. */
+    private AgendaRead agenda(String id, SummaryWindow window) {
+        return LibrusFallback.read(LOG, "Agenda of " + id + " unavailable for summary",
+                () -> new AgendaRead(id, childService.agenda(id, window.upcomingFrom(), window.upcomingTo()), false),
+                e -> new AgendaRead(id, List.of(), LibrusFailures.isTransient(e)),
+                e -> new AgendaRead(id, List.of(), true));
     }
 
     private Summary build(Subscription subscription, Frequency frequency, SummaryWindow window, Context data) {

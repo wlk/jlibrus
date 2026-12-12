@@ -9,11 +9,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.net.http.HttpResponse;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,13 +22,13 @@ class MockLibrusTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final MockAccount NO_MESSAGES = new MockAccount("555u", "pw", "Ala", "Nowak", 1, "a", false);
+    private final TestClock clock = new TestClock(Instant.parse("2026-11-28T09:00:00Z"));
     private MockLibrus mock;
     private Browser browser;
 
     @BeforeEach
     void start() {
-        Clock clock = Clock.fixed(Instant.parse("2026-11-28T09:00:00Z"), ZoneOffset.UTC);
-        mock = MockLibrus.start("127.0.0.1", 0, null, clock, List.of(MockAccount.ola(), NO_MESSAGES));
+        mock = MockLibrus.start("127.0.0.1", 0, null, clock, List.of(MockAccount.ola(), MockAccount.jan(), NO_MESSAGES));
         browser = new Browser(mock.baseUri());
     }
 
@@ -53,11 +53,24 @@ class MockLibrusTest {
     }
 
     @Test
+    void theAuthorizationEntryIsRedirectedToTheBareForm() {
+        String entry = browser.get("/loguj/portalRodzina").headers().firstValue("Location").orElseThrow();
+
+        HttpResponse<String> redirect = browser.get(entry);
+
+        assertThat(redirect.statusCode()).isEqualTo(302);
+        assertThat(redirect.headers().firstValue("Location")).hasValue(mock.baseUri() + "/OAuth/Authorization?client_id=46");
+        assertThat(browser.cookie(AuthHandlers.API_SESSION)).as("the session starts with the form, not the entry").isNull();
+    }
+
+    @Test
     void wrongPasswordCaptchaAndMissingSessionAreRejected() throws Exception {
         browser.get("/OAuth/Authorization?client_id=46");
         String form = "application/x-www-form-urlencoded";
         assertThat(json(browser.post("/OAuth/Authorization", form, "action=login&login=1234567u&pass=bad"))
                 .path("status").asText()).isEqualTo("error");
+        assertThat(json(browser.post("/OAuth/Authorization", form, "login=1234567u&pass=demo"))
+                .path("status").asText()).as("right password, but not the login action").isEqualTo("error");
         assertThat(browser.post("/OAuth/Authorization", form, "action=login&login=captcha&pass=x").body())
                 .contains("g-recaptcha");
         assertThat(browser.get("/OAuth/Authorization/2FA").statusCode()).isEqualTo(403);
@@ -103,6 +116,7 @@ class MockLibrusTest {
         assertThat(browser.get("/refreshToken").statusCode()).isEqualTo(200);
         assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).isEqualTo(200);
         mock.state().expireSynergiaSessions();
+        assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).isEqualTo(401);
         assertThat(browser.get("/refreshToken").statusCode()).isEqualTo(401);
         assertThat(browser.get("/somewhere").statusCode()).isEqualTo(404);
         assertThat(browser.get("/GetFile/1").statusCode()).isEqualTo(200);
@@ -112,7 +126,7 @@ class MockLibrusTest {
     void messagesModuleReadAndSend() throws Exception {
         browser.login("1234567u", "demo");
         assertThat(browser.get("/api/me").statusCode()).isEqualTo(401);
-        openMessages();
+        openMessages(browser);
 
         assertThat(json(browser.get("/api/inbox/messages?page=1&limit=2")).path("total").asInt()).isEqualTo(3);
         assertThat(json(browser.get("/api/inbox/messages?page=first&limit=all")).path("data")).hasSize(3);
@@ -124,16 +138,16 @@ class MockLibrusTest {
                 .isFalse();
         assertThat(browser.get("/api/inbox/messages/1").statusCode()).isEqualTo(404);
         assertThat(json(browser.get("/api/receivers/types")).path("data").path("list")).hasSize(4);
-        for (String group : List.of("tutors", "teachers", "secretary", "other")) {
-            assertThat(browser.get("/api/receivers/groups/school-employees?receiverType=" + group).statusCode()).isEqualTo(200);
+        for (Map.Entry<String, Integer> group : Map.of("tutors", 1, "teachers", 10, "secretary", 1, "other", 0).entrySet()) {
+            assertThat(json(browser.get("/api/receivers/groups/school-employees?receiverType=" + group.getKey()))
+                    .path("receivers")).as(group.getKey()).hasSize(group.getValue());
         }
         assertThat(json(browser.get("/api/attachments/55/messages/7003")).path("data").path("downloadLink").asText())
                 .endsWith("/GetFile/55");
         assertThat(json(browser.get("/api/me")).has("accountId")).isTrue();
         assertThat(browser.get("/api/unknown").statusCode()).isEqualTo(404);
 
-        String body = "{\"receivers\":{\"schoolReceivers\":[{\"accountId\":\"1001\"}]},\"topic\":\"" + b64("Temat")
-                + "\",\"content\":\"" + b64("Treść") + "\"}";
+        String body = newMessage();
         JsonNode sent = json(browser.post("/api/messages", "application/json", body));
         assertThat(sent.path("data").path("messageId").asLong()).isPositive();
         String reply = body.replace("}", ",\"originalMessageId\":7003}");
@@ -155,12 +169,56 @@ class MockLibrusTest {
         assertThat(browser.get("/MultiDomainLogon?login=ghost").statusCode()).isEqualTo(400);
     }
 
-    private void openMessages() {
+    @Test
+    void sentMessagesStayInTheSendersOutbox() throws Exception {
+        browser.login("1234567u", "demo");
+        openMessages(browser);
+        long id = json(browser.post("/api/messages", "application/json", newMessage())).path("data").path("messageId").asLong();
+        Browser brother = new Browser(mock.baseUri());
+        brother.login("7654321u", "demo");
+        openMessages(brother);
+
+        assertThat(json(brother.get("/api/outbox/messages")).path("total").asInt()).isZero();
+        assertThat(brother.get("/api/outbox/messages/" + id).statusCode()).isEqualTo(404);
+        assertThat(json(browser.get("/api/outbox/messages")).path("total").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void anExpiredMessagesSessionIsRefusedUntilTheModuleIsOpenedAgain() {
+        browser.login("1234567u", "demo");
+        openMessages(browser);
+
+        mock.state().expireMessageSessions();
+
+        assertThat(browser.get("/api/inbox/messages").statusCode()).isEqualTo(401);
+        openMessages(browser);
+        assertThat(browser.get("/api/inbox/messages").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void anUnusedTokenExpiresButEveryUseSlidesIt() {
+        browser.login("1234567u", "demo");
+
+        clock.advance(Duration.ofMinutes(9));
+        assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofMinutes(9));
+        assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).as("18 min after login, 9 after its last use")
+                .isEqualTo(200);
+        clock.advance(MockState.TOKEN_TTL);
+        assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).as("unused for the whole TTL").isEqualTo(401);
+    }
+
+    private static void openMessages(Browser browser) {
         HttpResponse<String> current = browser.get("/wiadomosci3");
         while (current.statusCode() == 302) {
             current = browser.get(current.headers().firstValue("Location").orElseThrow());
         }
         assertThat(current.body()).contains("Wiadomości");
+    }
+
+    private static String newMessage() {
+        return "{\"receivers\":{\"schoolReceivers\":[{\"accountId\":\"1001\"}]},\"topic\":\"" + b64("Temat")
+                + "\",\"content\":\"" + b64("Treść") + "\"}";
     }
 
     private static String b64(String text) {

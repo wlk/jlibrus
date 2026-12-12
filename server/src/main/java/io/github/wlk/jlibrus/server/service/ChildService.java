@@ -1,14 +1,13 @@
 package io.github.wlk.jlibrus.server.service;
 
-import io.github.wlk.jlibrus.client.LibrusException;
-import io.github.wlk.jlibrus.client.model.LuckyNumber;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
-import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
+import io.github.wlk.jlibrus.server.domain.schedule.SchoolDay;
+import io.github.wlk.jlibrus.server.domain.schedule.TimetableWeeks;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
 import io.github.wlk.jlibrus.server.domain.view.Dashboard;
@@ -22,25 +21,20 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
+import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Stream;
+import java.util.stream.Collectors;
 
 /** Read side for the UI: combines cached Librus data into display models. */
 @ApplicationScoped
 public class ChildService {
 
     private static final Logger LOG = Logger.getLogger(ChildService.class);
-    /** Timetable weeks are fetched only near today to bound Librus calls. */
-    private static final int TIMETABLE_DAYS_BACK = 7;
-    private static final int TIMETABLE_DAYS_AHEAD = 21;
-    /** Recent changes a dashboard shows: of one child, or of every child together. */
-    private static final int RECENT_LIMIT = 15;
     /** The reason shown for a child the server could not build, instead of the error's own message. */
     static final String UNEXPECTED = "Unexpected error";
 
@@ -70,11 +64,10 @@ public class ChildService {
         return children.ids();
     }
 
-    /** Child id to display name, in configuration order, with the same fallback as {@link #list()}. */
+    /** Child id to display name, in configuration order, with the same fallback as {@link #list()}; unmodifiable. */
     public Map<String, String> names() {
-        Map<String, String> names = new LinkedHashMap<>();
-        list().forEach(child -> names.put(child.id(), child.name()));
-        return names;
+        return Collections.unmodifiableMap(list().stream()
+                .collect(Collectors.toMap(ChildView::id, ChildView::name, (earlier, later) -> later, LinkedHashMap::new)));
     }
 
     private ChildView childOrFallback(String id) {
@@ -91,15 +84,8 @@ public class ChildService {
      * message, or {@link #UNEXPECTED} for an error the server did not expect (its message may quote Librus data).
      */
     private <T> T readOr(String id, String what, Function<String, T> read, Function<String, T> failed) {
-        try {
-            return read.apply(id);
-        } catch (LibrusException e) {
-            LOG.warnf("Cannot read %s of %s: %s", what, id, e.getMessage());
-            return failed.apply(e.getMessage());
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Cannot build %s of %s", what, id);
-            return failed.apply(UNEXPECTED);
-        }
+        return LibrusFallback.read(LOG, "Cannot read " + what + " of " + id, () -> read.apply(id),
+                e -> failed.apply(e.getMessage()), e -> failed.apply(UNEXPECTED));
     }
 
     public ChildView child(String id) {
@@ -107,7 +93,7 @@ public class ChildService {
     }
 
     public Dashboard dashboard(String id) {
-        return dashboard(id, context.today());
+        return dashboard(id, context.now());
     }
 
     /**
@@ -115,54 +101,46 @@ public class ChildService {
      * shown with the reason, so one broken account never hides the others.
      */
     public FamilyDashboard family() {
-        LocalDate today = context.today();
-        return FamilyDashboard.combine(today, ids().stream().map(id -> source(id, today)).toList(), RECENT_LIMIT);
+        ZonedDateTime now = context.now();
+        return FamilyDashboard.combine(now.toLocalDate(), ids().stream().map(id -> source(id, now)).toList(),
+                Dashboard.RECENT_LIMIT);
     }
 
     /** A child whose dashboard fails is not asked again for its details: during an outage each try waits. */
-    private FamilyDashboard.Source source(String id, LocalDate today) {
-        return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, today)),
+    private FamilyDashboard.Source source(String id, ZonedDateTime now) {
+        return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, now)),
                 reason -> new FamilyDashboard.Failed(unreadable(id), reason));
     }
 
-    private Dashboard dashboard(String id, LocalDate today) {
-        LocalDate lessonsDay = nextSchoolDay(id, today);
-        List<RecordViews.LessonView> lessons = RecordViews.lessons(data.directory(id),
-                week(id, lessonsDay).stream().filter(l -> l.date().equals(lessonsDay)).toList());
-        List<RecordViews.AgendaView> upcoming = agenda(id, today, today.plusDays(7)).stream()
-                .filter(i -> i.type() != EntryType.LESSON).map(RecordViews::agenda).toList();
-        LuckyNumber lucky = data.records(id).luckyNumber().filter(l -> !l.day().isBefore(today)).orElse(null);
-        return new Dashboard(child(id), today, lessonsDay, lessons, upcoming, lucky, unread(id),
-                timeline.findRecent(id, context.modules().types(), RECENT_LIMIT));
+    /** Today and its day of lessons come from one reading of the clock, so they cannot fall on two dates. */
+    private Dashboard dashboard(String id, ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        LocalDate lessonsDay = SchoolDay.lessonsDay(now.toLocalDateTime(), day -> !lessonsOf(id, day).isEmpty());
+        List<RecordViews.LessonView> lessons = RecordViews.lessons(data.directory(id), lessonsOf(id, lessonsDay));
+        return Dashboard.of(child(id), today, lessonsDay, lessons,
+                agenda(id, today, Dashboard.upcomingUntil(today), today), data.records(id).luckyNumber(), unread(id),
+                timeline.findRecent(id, context.modules().types(), Dashboard.RECENT_LIMIT));
     }
 
-    /** Unread inbox messages; null when unknown or when the messages module is switched off. */
+    private List<TimetableEntry> lessonsOf(String id, LocalDate day) {
+        return week(id, day).stream().filter(lesson -> lesson.date().equals(day)).toList();
+    }
+
+    /**
+     * Unread inbox messages; null when unknown or when the messages module is switched off. A count that cannot be
+     * read is unknown, whatever failed: it never takes the rest of the dashboard with it.
+     */
     private Integer unread(String id) {
         if (!context.modules().has(LibrusModule.MESSAGES)) {
             return null;
         }
-        try {
-            return data.unreadCounts(id).getOrDefault("inbox", 0);
-        } catch (LibrusException e) {
-            return null;
-        }
+        return LibrusFallback.read(LOG, "Cannot read unread messages of " + id,
+                () -> data.unreadCounts(id).getOrDefault("inbox", 0), e -> null, e -> null);
     }
 
-    /** Today when it still has lessons ahead, otherwise the next day with lessons (within two weeks). */
-    LocalDate nextSchoolDay(String id, LocalDate today) {
-        boolean afterSchool = context.now().getHour() >= 16;
-        LocalDate day = afterSchool ? today.plusDays(1) : today;
-        for (int i = 0; i < 14; i++, day = day.plusDays(1)) {
-            LocalDate candidate = day;
-            if (week(id, candidate).stream().anyMatch(l -> l.date().equals(candidate))) {
-                return candidate;
-            }
-        }
-        return today;
-    }
-
-    public List<TimetableEntry> week(String id, LocalDate day) {
-        return data.timetable(id, day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
+    /** Lessons of the week containing {@code day}. */
+    private List<TimetableEntry> week(String id, LocalDate day) {
+        return data.timetable(id, TimetableWeeks.mondayOf(day));
     }
 
     /**
@@ -170,12 +148,16 @@ public class ChildService {
      * built from (a calendar module, or one of its timetable weeks) although that module answered recently.
      */
     public boolean calendarIncomplete(String id, LocalDate from, LocalDate to) {
-        return data.calendarIncomplete(id, timetableWeeks(from, to));
+        return data.calendarIncomplete(id, TimetableWeeks.near(context.today(), from, to));
     }
 
     /** Agenda items overlapping {@code [from, to]}; lessons only near today. */
     public List<AgendaItem> agenda(String id, LocalDate from, LocalDate to) {
-        List<TimetableEntry> lessons = timetableWeeks(from, to).stream()
+        return agenda(id, from, to, context.today());
+    }
+
+    private List<AgendaItem> agenda(String id, LocalDate from, LocalDate to, LocalDate today) {
+        List<TimetableEntry> lessons = TimetableWeeks.near(today, from, to).stream()
                 .flatMap(week -> data.timetable(id, week).stream()).toList();
         return new AgendaBuilder(id, data.directory(id), context.locale()).build(data.records(id), lessons).stream()
                 .filter(i -> i.when().overlaps(from, to))
@@ -227,25 +209,5 @@ public class ChildService {
 
     public List<TimelineEntry> timeline(String id, int limit) {
         return timeline.findRecent(id, context.modules().types(), Math.clamp(limit, 1, 500));
-    }
-
-    /** The Mondays of the timetable weeks an agenda of {@code [from, to]} is built from: only those near today. */
-    private List<LocalDate> timetableWeeks(LocalDate from, LocalDate to) {
-        LocalDate today = context.today();
-        LocalDate first = max(from, today.minusDays(TIMETABLE_DAYS_BACK));
-        LocalDate last = min(to, today.plusDays(TIMETABLE_DAYS_AHEAD));
-        return Stream.iterate(monday(first), week -> !week.isAfter(last), week -> week.plusWeeks(1)).toList();
-    }
-
-    private static LocalDate monday(LocalDate day) {
-        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    }
-
-    private static LocalDate max(LocalDate a, LocalDate b) {
-        return a.isAfter(b) ? a : b;
-    }
-
-    private static LocalDate min(LocalDate a, LocalDate b) {
-        return a.isBefore(b) ? a : b;
     }
 }

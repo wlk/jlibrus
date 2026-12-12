@@ -2,20 +2,17 @@ package io.github.wlk.jlibrus.mock;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.wlk.jlibrus.mock.fixtures.MessageFixtures;
 import io.github.wlk.jlibrus.mock.http.MockExchange;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,7 +23,32 @@ final class MessagesHandler {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Pattern DETAIL = Pattern.compile("/api/(inbox|outbox)/messages/(\\d+)");
     private static final Pattern ATTACHMENT = Pattern.compile("/api/attachments/(\\d+)/messages/(\\d+)");
-    private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final String NOT_FOUND = "{\"error\":\"not found\"}";
+
+    /** One GET of the messages API by a signed-in account. */
+    private record Get(MockExchange ex, MockState state, String login, MessageFixtures fixtures) {
+        MockAccount account() {
+            return state.account(login).orElseThrow();
+        }
+
+        boolean isRead(String messageId) {
+            return state.isRead(login, messageId);
+        }
+
+        List<MockState.SentRecord> sent() {
+            return state.sentMessages().stream().filter(s -> s.login().equals(login)).toList();
+        }
+    }
+
+    /** GET answers by exact path; message details and attachment links are matched by pattern in route(). */
+    private static final Map<String, Function<Get, String>> PAGES = Map.of(
+            "/api/me", g -> "{\"accountId\":\"" + (50_000 + g.account().seed()) + "\"}",
+            "/api/inbox/unreadMessagesCount", MessagesHandler::unreadCount,
+            "/api/inbox/messages", g -> g.fixtures().inboxPage(page(g.ex()), limit(g.ex()), g::isRead).toString(),
+            "/api/outbox/messages", g -> MessageFixtures.outbox(g.sent()).toString(),
+            "/api/receivers/types", g -> MessageFixtures.receiverTypes().toString(),
+            "/api/receivers/groups/school-employees",
+            g -> MessageFixtures.receivers(g.ex().query().getOrDefault("receiverType", "")).toString());
 
     private final MockState state;
     private final String base;
@@ -37,7 +59,7 @@ final class MessagesHandler {
     }
 
     void bootstrap(MockExchange ex) {
-        Optional<MockAccount> account = state.synergiaLogin(ex.cookie("DZIENNIKSID").orElse(null)).flatMap(state::account);
+        Optional<MockAccount> account = ex.cookie("DZIENNIKSID").flatMap(state::synergiaLogin).flatMap(state::account);
         if (account.isEmpty()) {
             ex.html(200, "<html><img src=stop.png>Brak dostępu</html>");
             return;
@@ -63,61 +85,59 @@ final class MessagesHandler {
     }
 
     void api(MockExchange ex) {
-        Optional<String> login = state.messageLogin(ex.cookie(SESSION_COOKIE).orElse(null));
+        Optional<String> login = ex.cookie(SESSION_COOKIE).flatMap(state::messageLogin);
         if (login.isEmpty()) {
             ex.json(401, "{\"error\":\"unauthorized\"}");
             return;
         }
-        LocalDate today = LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
-        MessageFixtures fixtures = new MessageFixtures(today);
         if ("POST".equals(ex.method())) {
             send(ex, login.get());
             return;
         }
-        route(ex, login.get(), fixtures);
+        route(new Get(ex, state, login.get(), new MessageFixtures(state.today())));
     }
 
-    private void route(MockExchange ex, String login, MessageFixtures fixtures) {
+    private void route(Get get) {
+        MockExchange ex = get.ex();
         String path = ex.path();
-        Matcher detail = DETAIL.matcher(path);
-        Matcher attachment = ATTACHMENT.matcher(path);
-        if ("/api/me".equals(path)) {
-            ex.json(200, "{\"accountId\":\"" + (50_000 + state.account(login).orElseThrow().seed()) + "\"}");
-        } else if ("/api/inbox/unreadMessagesCount".equals(path)) {
-            long unread = fixtures.inbox().stream().filter(m -> !state.isRead(login, m.id())).count();
-            ex.json(200, "{\"data\":{\"inbox\":" + unread + ",\"notes\":0,\"alerts\":0,\"substitutions\":0}}");
-        } else if ("/api/inbox/messages".equals(path)) {
-            ex.json(200, fixtures.inboxPage(page(ex), limit(ex), id -> state.isRead(login, id)).toString());
-        } else if ("/api/outbox/messages".equals(path)) {
-            ex.json(200, outbox(login).toString());
-        } else if (detail.matches()) {
-            detail(ex, login, fixtures, detail.group(1), detail.group(2));
-        } else if ("/api/receivers/types".equals(path)) {
-            ex.json(200, MessageFixtures.receiverTypes().toString());
-        } else if ("/api/receivers/groups/school-employees".equals(path)) {
-            ex.json(200, MessageFixtures.receivers(ex.query().getOrDefault("receiverType", "")).toString());
-        } else if (attachment.matches()) {
-            ex.json(200, "{\"data\":{\"status\":\"ok\",\"downloadLink\":\"" + base + "/GetFile/" + attachment.group(1) + "\"}}");
-        } else {
-            ex.json(404, "{\"error\":\"not found\"}");
-        }
-    }
-
-    private void detail(MockExchange ex, String login, MessageFixtures fixtures, String mailbox, String id) {
-        if ("inbox".equals(mailbox)) {
-            Optional<MessageFixtures.Received> message = fixtures.find(id);
-            if (message.isEmpty()) {
-                ex.json(404, "{\"error\":\"not found\"}");
-                return;
-            }
-            state.markRead(login, id);
-            ex.json(200, fixtures.detail(message.get(), LocalDateTime.now(state.clock().withZone(MockLibrus.ZONE))).toString());
+        Function<Get, String> page = PAGES.get(path);
+        if (page != null) {
+            ex.json(200, page.apply(get));
             return;
         }
-        state.sentMessages().stream()
-                .filter(s -> s.login().equals(login) && String.valueOf(s.id()).equals(id))
+        Matcher detail = DETAIL.matcher(path);
+        if (detail.matches()) {
+            detail(get, detail.group(1), detail.group(2));
+            return;
+        }
+        Matcher attachment = ATTACHMENT.matcher(path);
+        if (attachment.matches()) {
+            ex.json(200, "{\"data\":{\"status\":\"ok\",\"downloadLink\":\"" + base + "/GetFile/" + attachment.group(1) + "\"}}");
+            return;
+        }
+        ex.json(404, NOT_FOUND);
+    }
+
+    private static String unreadCount(Get get) {
+        long unread = get.fixtures().inbox().stream().filter(m -> !get.isRead(m.id())).count();
+        return "{\"data\":{\"inbox\":" + unread + ",\"notes\":0,\"alerts\":0,\"substitutions\":0}}";
+    }
+
+    private void detail(Get get, String mailbox, String id) {
+        MockExchange ex = get.ex();
+        if ("inbox".equals(mailbox)) {
+            Optional<MessageFixtures.Received> message = get.fixtures().find(id);
+            if (message.isEmpty()) {
+                ex.json(404, NOT_FOUND);
+                return;
+            }
+            state.markRead(get.login(), id);
+            ex.json(200, get.fixtures().detail(message.get(), state.now()).toString());
+            return;
+        }
+        get.sent().stream().filter(s -> String.valueOf(s.id()).equals(id))
                 .findFirst()
-                .ifPresentOrElse(s -> ex.json(200, sentDetail(s).toString()), () -> ex.json(404, "{}"));
+                .ifPresentOrElse(s -> ex.json(200, MessageFixtures.sentDetail(s).toString()), () -> ex.json(404, "{}"));
     }
 
     private void send(MockExchange ex, String login) {
@@ -140,31 +160,6 @@ final class MessagesHandler {
         String replyTo = reply ? body.path("originalMessageId").asText(null) : null;
         long id = state.recordSent(login, recipients, topic, text, replyTo);
         ex.json(200, reply ? "{\"data\":{\"status\":\"sent\"}}" : "{\"data\":{\"messageId\":" + id + ",\"status\":\"sent\"}}");
-    }
-
-    private ObjectNode outbox(String login) {
-        ArrayNode data = MAPPER.createArrayNode();
-        state.sentMessages().stream().filter(s -> s.login().equals(login))
-                .forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
-                        .put("receiverName", s.recipients().toString())
-                        .put("topic", s.topic()).put("content", encode(s.text()))
-                        .put("sendDate", TS.format(LocalDateTime.ofInstant(s.at(), MockLibrus.ZONE)))
-                        .putNull("readDate").put("isAnyFileAttached", false));
-        ObjectNode root = MAPPER.createObjectNode();
-        root.set("data", data);
-        root.put("total", data.size());
-        return root;
-    }
-
-    private ObjectNode sentDetail(MockState.SentRecord s) {
-        ObjectNode root = MAPPER.createObjectNode();
-        ObjectNode data = root.putObject("data").put("messageId", String.valueOf(s.id())).put("topic", s.topic())
-                .put("Message", encode(s.text())).put("sendDate", TS.format(LocalDateTime.ofInstant(s.at(), MockLibrus.ZONE)))
-                .put("noReply", 0);
-        data.putArray("attachments");
-        ArrayNode receivers = data.putArray("receivers");
-        s.recipients().forEach(r -> receivers.addObject().put("receiverId", r).put("name", "Odbiorca " + r).put("readed", ""));
-        return root;
     }
 
     private static int page(MockExchange ex) {
@@ -194,9 +189,5 @@ final class MessagesHandler {
         } catch (IllegalArgumentException e) {
             return "";
         }
-    }
-
-    private static String encode(String text) {
-        return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 }

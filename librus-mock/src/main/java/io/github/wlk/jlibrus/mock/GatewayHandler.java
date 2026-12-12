@@ -103,7 +103,7 @@ final class GatewayHandler {
             return Optional.of(Answer.ok("{\"Status\":\"Ok\"}"));
         }
         if (post && resource.startsWith(PARTIAL_GRADES)) {
-            return Optional.of(Answer.ok(new StudentExtras(account, today()).partialGrades().toString()));
+            return Optional.of(Answer.ok(new StudentExtras(account, state.today()).partialGrades().toString()));
         }
         if ("Auth/TokenInfo".equals(resource)) {
             return Optional.of(Answer.ok("{\"UserIdentifier\":\"LID-" + account.seed() + "\",\"UserType\":5}"));
@@ -119,10 +119,6 @@ final class GatewayHandler {
         if (producer == null) {
             return new Answer(404, "{\"Status\":\"Error\",\"Code\":\"Resource not found\"}");
         }
-        return Answer.ok(producer.apply(new Context(account, today(), ex.query())).toString());
-    }
-
-    private LocalDate today() {
-        return LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
+        return Answer.ok(producer.apply(new Context(account, state.today(), ex.query())).toString());
     }
 }

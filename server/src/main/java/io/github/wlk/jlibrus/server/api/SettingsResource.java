@@ -1,5 +1,6 @@
 package io.github.wlk.jlibrus.server.api;
 
+import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EmailAddress;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
@@ -7,6 +8,7 @@ import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.Subscription;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
+import io.github.wlk.jlibrus.server.domain.summary.Summary;
 import io.github.wlk.jlibrus.server.domain.summary.SummaryRenderer;
 import io.github.wlk.jlibrus.server.service.FeedService;
 import io.github.wlk.jlibrus.server.service.SubscriptionService;
@@ -29,6 +31,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Calendar feeds, e-mail subscriptions, entry types and maintenance actions. */
@@ -58,7 +61,12 @@ public class SettingsResource {
     }
 
     public record Preview(String subject, String html) {
+        static Preview of(Summary summary) {
+            return new Preview(SummaryRenderer.subject(summary), SummaryRenderer.html(summary));
+        }
     }
+
+    private static final Pattern CHILD_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     @Inject
     FeedService feeds;
@@ -75,6 +83,9 @@ public class SettingsResource {
     @Inject
     EnabledModules modules;
 
+    @Inject
+    AppContext context;
+
     @ConfigProperty(name = "summary.daily-cron", defaultValue = "0 0 18 * * ?")
     String dailyCron;
 
@@ -83,9 +94,6 @@ public class SettingsResource {
 
     @ConfigProperty(name = "summary.monthly-cron", defaultValue = "0 0 18 L * ?")
     String monthlyCron;
-
-    @ConfigProperty(name = "librus.timezone", defaultValue = "Europe/Warsaw")
-    String timezone;
 
     @ConfigProperty(name = "sync.interval", defaultValue = "15m")
     String syncInterval;
@@ -108,7 +116,7 @@ public class SettingsResource {
     @GET
     @Path("/schedule")
     public Schedule schedule() {
-        return new Schedule(dailyCron, weeklyCron, monthlyCron, timezone, syncInterval);
+        return new Schedule(dailyCron, weeklyCron, monthlyCron, context.zone().getId(), syncInterval);
     }
 
     @POST
@@ -180,15 +188,18 @@ public class SettingsResource {
     @GET
     @Path("/subscriptions/{subscriptionId}/preview")
     public Preview preview(@PathParam("subscriptionId") String id, @QueryParam("frequency") String frequency) {
-        var summary = summaries.preview(subscriptions.get(id), Frequency.parse(frequency == null ? "daily" : frequency));
-        return new Preview(SummaryRenderer.subject(summary), SummaryRenderer.html(summary));
+        return Preview.of(summaries.preview(subscriptions.get(id), frequency(frequency)));
     }
 
     @POST
     @Path("/subscriptions/{subscriptionId}/send")
     public Preview sendNow(@PathParam("subscriptionId") String id, @QueryParam("frequency") String frequency) {
-        var summary = summaries.sendNow(subscriptions.get(id), Frequency.parse(frequency == null ? "daily" : frequency));
-        return new Preview(SummaryRenderer.subject(summary), SummaryRenderer.html(summary));
+        return Preview.of(summaries.sendNow(subscriptions.get(id), frequency(frequency)));
+    }
+
+    /** The frequency asked for; daily when the request names none. */
+    private static Frequency frequency(String raw) {
+        return raw == null ? Frequency.DAILY : Frequency.parse(raw);
     }
 
     static SubscriptionService.Draft draft(SubscriptionRequest r) {
@@ -206,7 +217,7 @@ public class SettingsResource {
         if (raw == null) {
             return Set.of();
         }
-        if (raw.stream().anyMatch(id -> id == null || !id.matches("[A-Za-z0-9._-]{1,64}"))) {
+        if (raw.stream().anyMatch(id -> id == null || !CHILD_ID.matcher(id).matches())) {
             throw new IllegalArgumentException("Invalid child id");
         }
         return Set.copyOf(raw);

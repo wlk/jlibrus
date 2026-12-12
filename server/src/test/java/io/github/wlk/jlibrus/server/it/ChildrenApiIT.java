@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
@@ -121,6 +122,23 @@ class ChildrenApiIT {
                 .post(OLA + "/messages").then().statusCode(400);
         Session.as(cookie).get(OLA + "/messages?mailbox=outbox").then().statusCode(200).body("total", greaterThan(0));
         Session.as(cookie).get(OLA + "/messages?mailbox=spam").then().statusCode(400);
+    }
+
+    @Test
+    void openingOrSendingAMessageRefreshesTheCachedMessages() {
+        String janek = "/api/children/7654321u/messages";
+        List<String> unread = Session.as(cookie).get(janek).then().statusCode(200)
+                .extract().path("items.findAll { it.readAt == null }.id");
+        assertThat(unread).as("the mock inbox has an unread message").isNotEmpty();
+        int before = Session.as(cookie).get(janek + "/unread").then().statusCode(200).extract().path("counts.inbox");
+        Session.as(cookie).get(janek + "/inbox/" + unread.getFirst()).then().statusCode(200);
+        Session.as(cookie).get(janek + "/unread").then().statusCode(200).body("counts.inbox", equalTo(before - 1));
+
+        int sent = Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).extract().path("total");
+        Session.as(cookie).contentType("application/json")
+                .body(Map.of("recipientIds", List.of("1001"), "topic", "Pytanie", "text", "Czy jutro jest sprawdzian?"))
+                .post(janek).then().statusCode(200);
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent + 1));
     }
 
     @Test

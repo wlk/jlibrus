@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** Send outcomes, attachment links and bootstrap failures, scripted. */
 class MessagesSendEdgeCasesTest {
@@ -142,6 +143,17 @@ class MessagesSendEdgeCasesTest {
 
         assertThat(messages.allRecipients()).extracting(Recipient::accountId).containsExactly("5");
         assertThat(server.seen()).noneMatch(s -> s.query() != null && s.query().contains("sadmin"));
+    }
+
+    @Test
+    void everyRecipientIsListedOnceInGroupOrderUnderTheFirstGroupOffered() {
+        server.on("/api/receivers/types", Reply.json(200, "{\"data\":{\"list\":[{\"id\":\"tutors\"},{\"id\":\"teachers\"}]}}"))
+                .on("/api/receivers/groups/school-employees", s -> s.query().contains("tutors")
+                        ? Reply.json(200, "{\"receivers\":[{\"accountId\":\"7\"},{\"accountId\":\"3\"}]}")
+                        : Reply.json(200, "{\"receivers\":[{\"accountId\":\"9\"},{\"accountId\":\"3\"},{\"accountId\":\"1\"}]}"));
+
+        assertThat(messages.allRecipients()).extracting(Recipient::accountId, Recipient::groupId).containsExactly(
+                tuple("7", "tutors"), tuple("3", "tutors"), tuple("9", "teachers"), tuple("1", "teachers"));
     }
 
     @Test

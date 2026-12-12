@@ -47,6 +47,16 @@ class JsonTest {
     }
 
     @Test
+    void firstTextTakesTheFirstFieldThatHasText() throws Exception {
+        JsonNode node = node("{\"blank\":\" \",\"object\":{},\"a\":\" x \",\"b\":\"y\"}");
+
+        assertThat(Json.firstText(node, "a", "b")).contains("x");
+        assertThat(Json.firstText(node, "missing", "blank", "object", "b", "a")).contains("y");
+        assertThat(Json.firstText(node, "missing", "blank")).isEmpty();
+        assertThat(Json.firstText(node)).isEmpty();
+    }
+
+    @Test
     void fullNameJoinsWhicheverPartsArePresent() throws Exception {
         JsonNode node = node("{\"f\":\"Anna\",\"l\":\" Nowak \",\"blank\":\" \"}");
 

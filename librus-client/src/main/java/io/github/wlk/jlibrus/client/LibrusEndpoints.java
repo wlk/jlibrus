@@ -13,7 +13,7 @@ import java.util.Objects;
  */
 public record LibrusEndpoints(URI synergia, URI oauth, URI messages) {
 
-    public static final String GATEWAY_PATH = "/gateway/api/2.0/";
+    private static final String GATEWAY_PATH = "/gateway/api/2.0/";
 
     public LibrusEndpoints {
         Objects.requireNonNull(synergia, "synergia");

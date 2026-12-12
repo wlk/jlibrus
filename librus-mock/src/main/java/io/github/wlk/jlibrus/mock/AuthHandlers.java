@@ -2,6 +2,7 @@ package io.github.wlk.jlibrus.mock;
 
 import io.github.wlk.jlibrus.mock.http.MockExchange;
 
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -41,34 +42,47 @@ final class AuthHandlers {
 
     /** {@code /OAuth/Authorization}: GET shows the form, POST checks the credentials. */
     void authorization(MockExchange ex) {
-        if ("GET".equals(ex.method()) && ex.query().containsKey("response_type")) {
+        if ("GET".equals(ex.method())) {
+            showForm(ex);
+        } else {
+            checkCredentials(ex);
+        }
+    }
+
+    /** The first GET (with {@code response_type}) is redirected; the second one opens an API session. */
+    private void showForm(MockExchange ex) {
+        if (ex.query().containsKey("response_type")) {
             ex.redirect(base + "/OAuth/Authorization?client_id=46");
             return;
         }
-        if ("GET".equals(ex.method())) {
-            ex.setCookie(API_SESSION, state.newApiSession(), "Path=/OAuth; HttpOnly")
-                    .html(200, "<html><form method=post><input name=login><input name=pass></form></html>");
-            return;
-        }
+        ex.setCookie(API_SESSION, state.newApiSession(), "Path=/OAuth; HttpOnly")
+                .html(200, "<html><form method=post><input name=login><input name=pass></form></html>");
+    }
+
+    /** Answers JSON like Librus, except for the {@code captcha} login, which gets the reCAPTCHA page. */
+    private void checkCredentials(MockExchange ex) {
         Optional<String> apiSession = ex.cookie(API_SESSION).filter(state::knowsApiSession);
         if (apiSession.isEmpty()) {
             ex.json(200, "{\"status\":\"error\",\"errors\":[{\"message\":\"Sesja wygasła\"}]}");
             return;
         }
-        String login = ex.form().getOrDefault("login", "");
-        String pass = ex.form().getOrDefault("pass", "");
+        Map<String, String> form = ex.form();
+        String login = form.getOrDefault("login", "");
         if ("captcha".equals(login)) {
             ex.html(200, "<html><div class=\"g-recaptcha\" data-sitekey=\"x\"></div></html>");
             return;
         }
-        boolean valid = "login".equals(ex.form().get("action"))
-                && state.account(login).map(a -> a.password().equals(pass)).orElse(false);
-        if (!valid) {
+        if (!valid(form, login)) {
             ex.json(200, "{\"status\":\"error\",\"errors\":[{\"message\":\"Nieprawidłowy login lub hasło.\"}]}");
             return;
         }
         state.authenticate(apiSession.get(), login);
         ex.json(200, "{\"status\":\"ok\",\"goTo\":\"/OAuth/Authorization/2FA?client_id=46\"}");
+    }
+
+    private boolean valid(Map<String, String> form, String login) {
+        String pass = form.getOrDefault("pass", "");
+        return "login".equals(form.get("action")) && state.account(login).map(a -> a.password().equals(pass)).orElse(false);
     }
 
     /** {@code GET /OAuth/Authorization/2FA}: device check, sets the long-lived device cookie. */
@@ -93,7 +107,7 @@ final class AuthHandlers {
 
     /** {@code GET /refreshToken}: new API token for a live Synergia session. */
     void refreshToken(MockExchange ex) {
-        Optional<String> login = state.synergiaLogin(ex.cookie("DZIENNIKSID").orElse(null));
+        Optional<String> login = ex.cookie("DZIENNIKSID").flatMap(state::synergiaLogin);
         if (login.isEmpty()) {
             ex.html(401, "");
             return;
