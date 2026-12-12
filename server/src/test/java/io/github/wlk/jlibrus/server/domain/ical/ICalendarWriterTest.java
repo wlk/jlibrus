@@ -120,6 +120,17 @@ class ICalendarWriterTest {
     }
 
     @Test
+    void aLoneSurrogateCountsAsTheOneOctetItIsWrittenAs() {
+        String broken = "SUMMARY:" + "\uD800".repeat(100);
+
+        String[] lines = ICalendarWriter.fold(broken).split("\r\n");
+
+        assertThat(lines).hasSize(2);
+        assertThat(lines[0]).hasSize(75);
+        assertThat(lines[0].getBytes(StandardCharsets.UTF_8)).hasSize(75);
+    }
+
+    @Test
     void shortLinesAreNotFolded() {
         assertThat(ICalendarWriter.fold("SUMMARY:ok")).isEqualTo("SUMMARY:ok");
     }

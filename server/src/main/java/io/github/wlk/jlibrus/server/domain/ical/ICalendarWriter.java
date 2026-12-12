@@ -109,12 +109,9 @@ public final class ICalendarWriter {
         return out.toString();
     }
 
-    /**
-     * Octets the code point takes in UTF-8. A lone surrogate counts as three: the encoder writes it as one
-     * {@code ?} or a three-octet replacement character, so the line is never longer than counted.
-     */
+    /** Octets the code point takes in UTF-8. A lone surrogate counts as one: the encoder writes it as {@code ?}. */
     private static int utf8Octets(int codePoint) {
-        if (codePoint < 0x80) {
+        if (codePoint < 0x80 || Character.isSurrogate((char) codePoint)) {
             return 1;
         }
         if (codePoint < 0x800) {
