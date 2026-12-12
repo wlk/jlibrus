@@ -23,6 +23,7 @@ import org.jboss.logging.Logger;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,7 +100,7 @@ public class ChildService {
     }
 
     public Dashboard dashboard(String id) {
-        return dashboard(id, context.today());
+        return dashboard(id, context.now());
     }
 
     /**
@@ -107,18 +108,21 @@ public class ChildService {
      * shown with the reason, so one broken account never hides the others.
      */
     public FamilyDashboard family() {
-        LocalDate today = context.today();
-        return FamilyDashboard.combine(today, ids().stream().map(id -> source(id, today)).toList(), RECENT_LIMIT);
+        ZonedDateTime now = context.now();
+        return FamilyDashboard.combine(now.toLocalDate(), ids().stream().map(id -> source(id, now)).toList(),
+                RECENT_LIMIT);
     }
 
     /** A child whose dashboard fails is not asked again for its details: during an outage each try waits. */
-    private FamilyDashboard.Source source(String id, LocalDate today) {
-        return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, today)),
+    private FamilyDashboard.Source source(String id, ZonedDateTime now) {
+        return readOr(id, "dashboard", child -> new FamilyDashboard.Read(dashboard(child, now)),
                 reason -> new FamilyDashboard.Failed(unreadable(id), reason));
     }
 
-    private Dashboard dashboard(String id, LocalDate today) {
-        LocalDate lessonsDay = nextSchoolDay(id, today);
+    /** Today and its day of lessons come from one reading of the clock, so they cannot fall on two dates. */
+    private Dashboard dashboard(String id, ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        LocalDate lessonsDay = nextSchoolDay(id, now);
         List<RecordViews.LessonView> lessons = RecordViews.lessons(data.directory(id),
                 week(id, lessonsDay).stream().filter(l -> l.date().equals(lessonsDay)).toList());
         List<RecordViews.AgendaView> upcoming = agenda(id, today, today.plusDays(7)).stream()
@@ -141,8 +145,9 @@ public class ChildService {
     }
 
     /** Today when it still has lessons ahead, otherwise the next day with lessons (within two weeks). */
-    LocalDate nextSchoolDay(String id, LocalDate today) {
-        boolean afterSchool = context.now().getHour() >= 16;
+    LocalDate nextSchoolDay(String id, ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        boolean afterSchool = now.getHour() >= 16;
         LocalDate day = afterSchool ? today.plusDays(1) : today;
         for (int i = 0; i < 14; i++, day = day.plusDays(1)) {
             LocalDate candidate = day;

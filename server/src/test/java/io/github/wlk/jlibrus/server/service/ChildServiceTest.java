@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -124,6 +125,20 @@ class ChildServiceTest {
     }
 
     @Test
+    void dashboardReadsTheClockOnceSoItsDayOfLessonsIsNeverOneThatIsOver() {
+        // Monday 23:59:59.999 in Warsaw (after school, so Tuesday's lessons); a later read of the clock is Tuesday
+        Clock ticking = new TickingClock(Instant.parse("2026-11-23T22:59:59.999Z"), ZoneOffset.UTC);
+        ChildService service = new ChildService(children, readable(new LibrusException.ServiceUnavailable("down")),
+                noTimeline(), new AppContext(ticking, ZoneId.of("Europe/Warsaw"), Locale.ROOT, null,
+                EnabledModules.all()));
+
+        Dashboard dashboard = service.dashboard("1111111u");
+
+        assertThat(dashboard.today()).isEqualTo(LocalDate.of(2026, 11, 23));
+        assertThat(dashboard.lessonsDay()).isEqualTo(LocalDate.of(2026, 11, 24));
+    }
+
+    @Test
     void calendarIsAskedAboutExactlyTheTimetableWeeksAnAgendaReads() {
         // a Wednesday; an agenda reads lessons from the week of today - 7 to the week of today + 21
         LocalDate today = LocalDate.of(2026, 11, 25);
@@ -189,6 +204,36 @@ class ChildServiceTest {
     private static AppContext at(String instant) {
         return new AppContext(Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), ZoneId.of("Europe/Warsaw"),
                 Locale.ROOT, null, EnabledModules.all());
+    }
+
+    /** A clock one millisecond later at every read, as when time passes between two reads. */
+    private static final class TickingClock extends Clock {
+        private final AtomicLong millis;
+        private final ZoneId zone;
+
+        TickingClock(Instant start, ZoneId zone) {
+            this(new AtomicLong(start.toEpochMilli()), zone);
+        }
+
+        private TickingClock(AtomicLong millis, ZoneId zone) {
+            this.millis = millis;
+            this.zone = zone;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        @Override
+        public Clock withZone(ZoneId other) {
+            return new TickingClock(millis, other);
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis.getAndIncrement());
+        }
     }
 
     /** Settings of accounts that are never contacted. */
