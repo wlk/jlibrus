@@ -75,10 +75,11 @@ class MessagesSendEdgeCasesTest {
 
     @Test
     void bodyCarriesEncodedFieldsAndReplyId() throws Exception {
-        String body = messages.body(new OutgoingMessage(List.of("11", "12"), "Re: x", "a<b", "42"));
+        String body = messages.body(OutgoingMessage.reply(List.of("11", "12"), "Re: x", "a<b", "42"));
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
 
         assertThat(json.path("receivers").path("schoolReceivers")).hasSize(2);
+        assertThat(json.path("originalMessageId").isIntegralNumber()).isTrue();
         assertThat(json.path("originalMessageId").asLong()).isEqualTo(42L);
         assertThat(json.path("category").asText()).isEqualTo("normal");
         assertThat(json.path("storageId").isNull()).isTrue();

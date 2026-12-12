@@ -12,3 +12,17 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # docker-compose.yml images (PostgreSQL, Mailpit); the docker ecosystem above reads only the Dockerfile.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    # Published images only: jlibrus/server:local and jlibrus/librus-mock:local are built from this repository
+    # and exist in no registry.
+    allow:
+      - dependency-name: postgres
+      - dependency-name: axllent/mailpit
+    ignore:
+      # A new PostgreSQL major cannot open the data volume of the old one; upgrading it is a deliberate step.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

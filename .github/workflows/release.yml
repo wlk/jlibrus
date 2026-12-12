@@ -45,6 +45,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest
+      # Released images carry the Ubuntu security updates of release day (OS_UPDATES_DATE in the Dockerfile).
+      - id: os-updates
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -53,5 +56,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: OS_UPDATES_DATE=${{ steps.os-updates.outputs.date }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -2,6 +2,7 @@ package io.github.wlk.jlibrus.server.it;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
@@ -121,6 +123,25 @@ class ChildrenApiIT {
                 .post(OLA + "/messages").then().statusCode(400);
         Session.as(cookie).get(OLA + "/messages?mailbox=outbox").then().statusCode(200).body("total", greaterThan(0));
         Session.as(cookie).get(OLA + "/messages?mailbox=spam").then().statusCode(400);
+    }
+
+    @Test
+    void replyNamesTheMessageItAnswersAndABlankIdStartsAThread() {
+        send("Re: zebranie (API)", "7003").then().statusCode(200);
+        send("Nowy wątek (API)", " ").then().statusCode(200).body("messageId", notNullValue());
+        send("Zła odpowiedź (API)", "abc").then().statusCode(400).body("error", equalTo("invalid_request"));
+        send("Odpowiedź ze znakiem (API)", "+7003").then().statusCode(400).body("error", equalTo("invalid_request"));
+
+        assertThat(MockLibrusResource.mock().state().sentMessages())
+                .filteredOn(sent -> sent.topic().endsWith("(API)"))
+                .extracting(sent -> sent.topic() + " -> " + sent.replyTo())
+                .containsExactly("Re: zebranie (API) -> 7003", "Nowy wątek (API) -> null");
+    }
+
+    private Response send(String topic, String replyToId) {
+        return Session.as(cookie).contentType("application/json")
+                .body(Map.of("recipientIds", List.of("1001"), "topic", topic, "text", "Dziękuję", "replyToId", replyToId))
+                .post(OLA + "/messages");
     }
 
     @Test

@@ -9,9 +9,10 @@ import java.util.Objects;
  * A message to send, validated on construction.
  *
  * @param recipientIds account ids from {@link Recipient#accountId()} or {@link Message#senderAccountId()}
- * @param replyToId    id of the message being answered, or {@code null} for a new thread
+ * @param replyToId    number of the message being answered, or {@code null} for a new thread; {@link #reply} reads
+ *                     it from a {@link Message#id()}
  */
-public record OutgoingMessage(List<String> recipientIds, String topic, String text, String replyToId) {
+public record OutgoingMessage(List<String> recipientIds, String topic, String text, Long replyToId) {
 
     public static final int MAX_RECIPIENTS = 50;
     public static final int MAX_TOPIC_LENGTH = 200;
@@ -21,8 +22,8 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
         recipientIds = recipients(recipientIds);
         topic = bounded(topic, MAX_TOPIC_LENGTH, "Topic");
         text = bounded(text, MAX_TEXT_LENGTH, "Text");
-        if (replyToId != null && !Identifiers.isNumericId(replyToId)) {
-            throw new IllegalArgumentException("replyToId must be numeric");
+        if (replyToId != null && replyToId < 0) {
+            throw new IllegalArgumentException("replyToId must not be negative");
         }
     }
 
@@ -48,5 +49,23 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
 
     public static OutgoingMessage newThread(List<String> recipientIds, String topic, String text) {
         return new OutgoingMessage(recipientIds, topic, text, null);
+    }
+
+    /** A reply to the message whose {@link Message#id()} is {@code replyToId}; Librus takes that id as a number. */
+    public static OutgoingMessage reply(List<String> recipientIds, String topic, String text, String replyToId) {
+        return new OutgoingMessage(recipientIds, topic, text, messageNumber(replyToId));
+    }
+
+    /**
+     * The number of a message id as {@link Identifiers#isNumericId} accepts it (1-18 ASCII digits, which always fit a
+     * long).
+     *
+     * @throws IllegalArgumentException for anything else
+     */
+    private static long messageNumber(String id) throws IllegalArgumentException {
+        if (!Identifiers.isNumericId(id)) {
+            throw new IllegalArgumentException("replyToId must be numeric");
+        }
+        return Long.parseLong(id);
     }
 }

@@ -153,7 +153,7 @@ List<SchoolTrip> trips = child.schoolTrips();
 MessagesClient messages = child.messages();
 MessagePage inbox = messages.list(Mailbox.INBOX, 1, 20);           // listing does not mark messages read
 Message message = messages.open(Mailbox.INBOX, inbox.items().getFirst().id()); // opening does
-messages.send(new OutgoingMessage(List.of(message.senderAccountId()), "Re: " + message.topic(), "Dziękuję!",
+messages.send(OutgoingMessage.reply(List.of(message.senderAccountId()), "Re: " + message.topic(), "Dziękuję!",
         message.id()));
 ```
 

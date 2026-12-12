@@ -58,10 +58,11 @@ class MessageTextTest {
 
     @Test
     void outgoingMessageValidation() {
-        OutgoingMessage ok = new OutgoingMessage(List.of(" 12 ", "12", "13"), "  Temat ", " Treść ", "99");
+        OutgoingMessage ok = OutgoingMessage.reply(List.of(" 12 ", "12", "13"), "  Temat ", " Treść ", "99");
         assertThat(ok.recipientIds()).containsExactly("12", "13");
         assertThat(ok.topic()).isEqualTo("Temat");
         assertThat(ok.text()).isEqualTo("Treść");
+        assertThat(ok.replyToId()).isEqualTo(99L);
 
         assertThatThrownBy(() -> OutgoingMessage.newThread(List.of(), "t", "x")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> OutgoingMessage.newThread(List.of("x1"), "t", "x")).isInstanceOf(IllegalArgumentException.class);
@@ -69,6 +70,21 @@ class MessageTextTest {
         assertThatThrownBy(() -> OutgoingMessage.newThread(List.of("1"), "t", null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> OutgoingMessage.newThread(List.of("1"), "t".repeat(201), "x"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new OutgoingMessage(List.of("1"), "t", "x", "abc")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void replyIdIsTheNumberOfAMessage() {
+        assertThat(OutgoingMessage.newThread(List.of("1"), "t", "x").replyToId()).isNull();
+        assertThat(new OutgoingMessage(List.of("1"), "t", "x", 0L).replyToId()).isZero();
+        assertThat(OutgoingMessage.reply(List.of("1"), "t", "x", "123456789012345678").replyToId())
+                .isEqualTo(123_456_789_012_345_678L);
+
+        for (String notAMessage : new String[] {"abc", "", " 7", "12.5", "-5", "+5", "٣", "1234567890123456789",
+                "99999999999999999999", null}) {
+            assertThatThrownBy(() -> OutgoingMessage.reply(List.of("1"), "t", "x", notAMessage))
+                    .as(String.valueOf(notAMessage)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new OutgoingMessage(List.of("1"), "t", "x", -1L))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
