@@ -132,23 +132,21 @@ public class SyncService {
     }
 
     private Result read(String childId) {
-        try {
-            Set<String> known = timeline.knownKeys(childId);
-            Optional<List<MessageSummary>> inbox = inbox(childId);
-            if (NoticePolicy.isFirstSync(known) && inbox.isEmpty()) {
-                return Result.failed(childId, "Messages unavailable; first sync postponed");
-            }
-            List<TimelineEntry> entries = collect(childId, inbox.orElse(List.of()));
-            int added = timeline.insertNew(NoticePolicy.unseen(entries, known, context.clock().instant()));
-            LOG.debugf("Synced %s: %d new entries", childId, added);
-            return Result.ok(childId, added);
-        } catch (LibrusException e) {
-            LOG.warnf("Sync of %s failed: %s", childId, e.getMessage());
-            return Result.failed(childId, e);
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Sync of %s failed unexpectedly", childId);
-            return Result.failed(childId, "Unexpected error: " + e.getClass().getSimpleName());
+        return LibrusFallback.read(LOG, "Sync of " + childId + " failed", () -> readNew(childId),
+                e -> Result.failed(childId, e),
+                e -> Result.failed(childId, "Unexpected error: " + e.getClass().getSimpleName()));
+    }
+
+    private Result readNew(String childId) {
+        Set<String> known = timeline.knownKeys(childId);
+        Optional<List<MessageSummary>> inbox = inbox(childId);
+        if (NoticePolicy.isFirstSync(known) && inbox.isEmpty()) {
+            return Result.failed(childId, "Messages unavailable; first sync postponed");
         }
+        List<TimelineEntry> entries = collect(childId, inbox.orElse(List.of()));
+        int added = timeline.insertNew(NoticePolicy.unseen(entries, known, context.clock().instant()));
+        LOG.debugf("Synced %s: %d new entries", childId, added);
+        return Result.ok(childId, added);
     }
 
     private List<TimelineEntry> collect(String childId, List<MessageSummary> inbox) {

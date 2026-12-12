@@ -91,15 +91,8 @@ public class ChildService {
      * message, or {@link #UNEXPECTED} for an error the server did not expect (its message may quote Librus data).
      */
     private <T> T readOr(String id, String what, Function<String, T> read, Function<String, T> failed) {
-        try {
-            return read.apply(id);
-        } catch (LibrusException e) {
-            LOG.warnf("Cannot read %s of %s: %s", what, id, e.getMessage());
-            return failed.apply(e.getMessage());
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Cannot build %s of %s", what, id);
-            return failed.apply(UNEXPECTED);
-        }
+        return LibrusFallback.read(LOG, "Cannot read " + what + " of " + id, () -> read.apply(id),
+                e -> failed.apply(e.getMessage()), e -> failed.apply(UNEXPECTED));
     }
 
     public ChildView child(String id) {

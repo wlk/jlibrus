@@ -1,6 +1,5 @@
 package io.github.wlk.jlibrus.server.service;
 
-import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.Subscription;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
@@ -26,13 +25,13 @@ import org.jboss.logging.Logger;
 
 import java.time.Instant;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Builds and mails daily/weekly/monthly summaries.
@@ -140,15 +139,8 @@ public class SummaryService {
      * run still ends. Another sync running is expected; anything else is a fault and is logged with its stack trace.
      */
     private boolean syncDegraded() {
-        try {
-            return sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure);
-        } catch (LibrusException e) {
-            LOG.warnf("Sync for summaries could not run: %s", e.getMessage());
-            return true;
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Sync for summaries failed unexpectedly; summaries are postponed");
-            return true;
-        }
+        return LibrusFallback.read(LOG, "Sync for summaries could not run",
+                () -> sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure), e -> true, e -> true);
     }
 
     /** Sends the summary of {@code frequency} now, in a single attempt; returns how many were mailed. */
@@ -353,26 +345,26 @@ public class SummaryService {
         }
     }
 
+    /** One child's agenda for a summary; {@code degraded} when it may miss items that a later read would find. */
+    private record AgendaRead(String childId, List<AgendaItem> items, boolean degraded) {
+    }
+
     private Context gather(SummaryWindow window) {
         Map<String, String> names = childService.names();
         List<TimelineEntry> news = timeline.findNoticed(window.newSince(), window.newUntil()).stream()
                 .filter(e -> context.modules().shows(e.type())).toList();
-        Map<String, List<AgendaItem>> agendas = new HashMap<>();
-        boolean degraded = false;
-        for (String id : names.keySet()) {
-            try {
-                agendas.put(id, childService.agenda(id, window.upcomingFrom(), window.upcomingTo()));
-            } catch (LibrusException e) {
-                LOG.warnf("Agenda of %s unavailable for summary: %s", id, e.getMessage());
-                agendas.put(id, List.of());
-                degraded |= LibrusFailures.isTransient(e);
-            } catch (RuntimeException e) {
-                LOG.errorf(e, "Agenda of %s unavailable for summary: unexpected error", id);
-                agendas.put(id, List.of());
-                degraded = true;
-            }
-        }
-        return new Context(names, news, agendas, degraded);
+        List<AgendaRead> reads = names.keySet().stream().map(id -> agenda(id, window)).toList();
+        Map<String, List<AgendaItem>> agendas = reads.stream()
+                .collect(Collectors.toUnmodifiableMap(AgendaRead::childId, AgendaRead::items));
+        return new Context(names, news, agendas, reads.stream().anyMatch(AgendaRead::degraded));
+    }
+
+    /** A child whose agenda cannot be read gets none; the data is degraded unless the failure lasts. */
+    private AgendaRead agenda(String id, SummaryWindow window) {
+        return LibrusFallback.read(LOG, "Agenda of " + id + " unavailable for summary",
+                () -> new AgendaRead(id, childService.agenda(id, window.upcomingFrom(), window.upcomingTo()), false),
+                e -> new AgendaRead(id, List.of(), LibrusFailures.isTransient(e)),
+                e -> new AgendaRead(id, List.of(), true));
     }
 
     private Summary build(Subscription subscription, Frequency frequency, SummaryWindow window, Context data) {

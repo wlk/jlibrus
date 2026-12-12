@@ -159,16 +159,14 @@ public class FeedService {
     private Source source(String childId) {
         LocalDate from = context.today().minusDays(DAYS_BACK);
         LocalDate to = context.today().plusDays(DAYS_AHEAD);
-        try {
-            Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId, from, to));
-            return childService.calendarIncomplete(childId, from, to) ? FeedSources.incomplete(childId) : read;
-        } catch (LibrusException e) {
-            LOG.warnf("Calendar feeds cannot read %s: %s", childId, e.getMessage());
-            return FeedSources.failed(childId, e, rejectedFor(childId), leaveOutAfter);
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Calendar feeds cannot read %s: unexpected error", childId);
-            return FeedSources.unexpected(childId, e);
-        }
+        return LibrusFallback.read(LOG, "Calendar feeds cannot read " + childId, () -> readSource(childId, from, to),
+                e -> FeedSources.failed(childId, e, rejectedFor(childId), leaveOutAfter),
+                e -> FeedSources.unexpected(childId, e));
+    }
+
+    private Source readSource(String childId, LocalDate from, LocalDate to) {
+        Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId, from, to));
+        return childService.calendarIncomplete(childId, from, to) ? FeedSources.incomplete(childId) : read;
     }
 
     /** How long syncs have seen the login rejected; unknown counts as not at all, which keeps the child in. */
