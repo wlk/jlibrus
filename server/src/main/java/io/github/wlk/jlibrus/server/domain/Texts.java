@@ -3,7 +3,7 @@ package io.github.wlk.jlibrus.server.domain;
 import java.util.Locale;
 import java.util.Map;
 
-/** Server-generated wording (calendar titles, e-mails) in Polish (default) or English. */
+/** Server-generated wording (calendar titles, e-mails) in Polish (default) or English, and its text helpers. */
 public final class Texts {
 
     private static final Map<String, String[]> DICTIONARY = Map.ofEntries(
@@ -56,5 +56,10 @@ public final class Texts {
     /** English for an English locale, Polish for any other - the default of {@code app.language} and the web app. */
     public static String pick(Locale locale, String polish, String english) {
         return "en".equals(locale.getLanguage()) ? english : polish;
+    }
+
+    /** {@code null} for missing or blank text, so an optional field is either absent or has content. */
+    public static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text;
     }
 }

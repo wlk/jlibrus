@@ -23,6 +23,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import static io.github.wlk.jlibrus.server.domain.Texts.blankToNull;
+
 /** Turns a child's Librus data into dated {@link AgendaItem}s. Pure: same input, same output. */
 public final class AgendaBuilder {
 
@@ -160,9 +162,5 @@ public final class AgendaBuilder {
     static String join(String separator, String... parts) {
         return String.join(separator, Stream.of(parts).filter(Objects::nonNull).map(String::strip)
                 .filter(s -> !s.isEmpty()).toList());
-    }
-
-    private static String blankToNull(String text) {
-        return text == null || text.isBlank() ? null : text;
     }
 }

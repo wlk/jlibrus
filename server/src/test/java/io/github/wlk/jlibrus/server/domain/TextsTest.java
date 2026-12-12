@@ -19,4 +19,12 @@ class TextsTest {
     void unknownKeysAreShownAsTheKey() {
         assertThat(Texts.get("no.such.key", Locale.ENGLISH)).isEqualTo("no.such.key");
     }
+
+    @Test
+    void blankTextBecomesNullAndOtherTextIsKeptAsIs() {
+        assertThat(Texts.blankToNull(null)).isNull();
+        assertThat(Texts.blankToNull("")).isNull();
+        assertThat(Texts.blankToNull(" \n")).isNull();
+        assertThat(Texts.blankToNull(" x ")).isEqualTo(" x ");
+    }
 }
