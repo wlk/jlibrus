@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static io.github.wlk.jlibrus.server.domain.Texts.blankToNull;
@@ -69,10 +70,21 @@ public final class AgendaBuilder {
     }
 
     private When eventTiming(CalendarEvent event) {
-        if (event.timeFrom() != null && event.timeTo() != null && event.timeTo().isAfter(event.timeFrom())) {
-            return new When.Timed(event.date().atTime(event.timeFrom()), event.date().atTime(event.timeTo()));
+        return timed(event.date(), event.timeFrom(), event.timeTo())
+                .orElseGet(() -> slotTiming(event.date(), event.lessonNo()));
+    }
+
+    /** Timed only when both times are known and the end is after the start. */
+    private static Optional<When> timed(LocalDate day, LocalTime from, LocalTime to) {
+        if (from == null || to == null || !to.isAfter(from)) {
+            return Optional.empty();
         }
-        return slotTiming(event.date(), event.lessonNo());
+        return Optional.of(new When.Timed(day.atTime(from), day.atTime(to)));
+    }
+
+    /** The last day of a range; a missing end or one before the start means the range is its first day only. */
+    private static LocalDate lastDay(LocalDate from, LocalDate to) {
+        return to == null || to.isBefore(from) ? from : to;
     }
 
     private When slotTiming(LocalDate date, Integer lessonNo) {
@@ -101,17 +113,16 @@ public final class AgendaBuilder {
     }
 
     AgendaItem freeDay(FreeDay day) {
-        LocalDate to = day.to() == null || day.to().isBefore(day.from()) ? day.from() : day.to();
         return new AgendaItem(uid(EntryType.FREE_DAY, String.valueOf(day.id())), childId, EntryType.FREE_DAY,
-                day.name(), null, null, null, new When.AllDay(day.from(), to));
+                day.name(), null, null, null, new When.AllDay(day.from(), lastDay(day.from(), day.to())));
     }
 
     AgendaItem teacherAbsence(TeacherAbsence absence) {
-        LocalDate to = absence.to() == null || absence.to().isBefore(absence.from()) ? absence.from() : absence.to();
-        boolean timed = absence.timeFrom() != null && absence.timeTo() != null && to.equals(absence.from())
-                && absence.timeTo().isAfter(absence.timeFrom());
-        When when = timed ? new When.Timed(absence.from().atTime(absence.timeFrom()), absence.from().atTime(absence.timeTo()))
-                : new When.AllDay(absence.from(), to);
+        LocalDate to = lastDay(absence.from(), absence.to());
+        When allDay = new When.AllDay(absence.from(), to);
+        When when = to.equals(absence.from())
+                ? timed(absence.from(), absence.timeFrom(), absence.timeTo()).orElse(allDay)
+                : allDay;
         return new AgendaItem(uid(EntryType.TEACHER_ABSENCE, String.valueOf(absence.id())), childId,
                 EntryType.TEACHER_ABSENCE,
                 Texts.get("teacherAbsent", locale) + ": " + directory.personName(absence.teacherId()),
@@ -119,11 +130,10 @@ public final class AgendaBuilder {
     }
 
     AgendaItem trip(SchoolTrip trip) {
-        LocalDate to = trip.to() == null || trip.to().isBefore(trip.from()) ? trip.from() : trip.to();
         String detail = join(" · ", trip.route(), trip.transport(), trip.coordinator());
         return new AgendaItem(uid(EntryType.SCHOOL_TRIP, String.valueOf(trip.id())), childId, EntryType.SCHOOL_TRIP,
                 Texts.get("trip", locale) + ": " + trip.destination(), blankToNull(detail), null, null,
-                new When.AllDay(trip.from(), to));
+                new When.AllDay(trip.from(), lastDay(trip.from(), trip.to())));
     }
 
     AgendaItem change(TimetableEntry entry) {
@@ -149,10 +159,7 @@ public final class AgendaBuilder {
     }
 
     private When lessonTiming(TimetableEntry entry) {
-        if (entry.from() != null && entry.to() != null && entry.to().isAfter(entry.from())) {
-            return new When.Timed(entry.date().atTime(entry.from()), entry.date().atTime(entry.to()));
-        }
-        return slotTiming(entry.date(), entry.lessonNo());
+        return timed(entry.date(), entry.from(), entry.to()).orElseGet(() -> slotTiming(entry.date(), entry.lessonNo()));
     }
 
     private String uid(EntryType type, String id) {
