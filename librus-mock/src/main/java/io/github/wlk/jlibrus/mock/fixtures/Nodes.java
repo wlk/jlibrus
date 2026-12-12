@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -38,10 +37,6 @@ final class Nodes {
 
     static String timestamp(LocalDateTime value) {
         return TIMESTAMP.format(value);
-    }
-
-    static String date(LocalDate value) {
-        return value.toString();
     }
 
     /** Deterministic pseudo-random number in {@code [0, bound)} for the given inputs. */

@@ -37,7 +37,7 @@ final class MessagesHandler {
     }
 
     void bootstrap(MockExchange ex) {
-        Optional<MockAccount> account = state.synergiaLogin(ex.cookie("DZIENNIKSID").orElse(null)).flatMap(state::account);
+        Optional<MockAccount> account = ex.cookie("DZIENNIKSID").flatMap(state::synergiaLogin).flatMap(state::account);
         if (account.isEmpty()) {
             ex.html(200, "<html><img src=stop.png>Brak dostępu</html>");
             return;
@@ -63,7 +63,7 @@ final class MessagesHandler {
     }
 
     void api(MockExchange ex) {
-        Optional<String> login = state.messageLogin(ex.cookie(SESSION_COOKIE).orElse(null));
+        Optional<String> login = ex.cookie(SESSION_COOKIE).flatMap(state::messageLogin);
         if (login.isEmpty()) {
             ex.json(401, "{\"error\":\"unauthorized\"}");
             return;

@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,10 +27,10 @@ public final class MockState {
     private final Clock clock;
     private final Map<String, MockAccount> accounts = new ConcurrentHashMap<>();
     private final Map<String, String> pendingLogins = new ConcurrentHashMap<>();
-    private final Map<String, String> codes = new ConcurrentHashMap<>();
-    private final Map<String, String> synergiaSessions = new ConcurrentHashMap<>();
+    private final IdRegistry codes = new IdRegistry();
+    private final IdRegistry synergiaSessions = new IdRegistry();
     private final Map<String, Token> tokens = new ConcurrentHashMap<>();
-    private final Map<String, String> messageSessions = new ConcurrentHashMap<>();
+    private final IdRegistry messageSessions = new IdRegistry();
     private final Map<String, Set<String>> readMessages = new ConcurrentHashMap<>();
     private final List<SentRecord> sent = new CopyOnWriteArrayList<>();
     private final AtomicLong lastSentId = new AtomicLong(900_000L);
@@ -57,12 +56,8 @@ public final class MockState {
         return Optional.ofNullable(accounts.get(login));
     }
 
-    public List<MockAccount> accounts() {
-        return List.copyOf(accounts.values());
-    }
-
     String newApiSession() {
-        String id = random();
+        String id = IdRegistry.randomId();
         pendingLogins.put(id, "");
         return id;
     }
@@ -81,27 +76,23 @@ public final class MockState {
     }
 
     String issueCode(String login) {
-        String code = random();
-        codes.put(code, login);
-        return code;
+        return codes.issue(login);
     }
 
     Optional<String> redeemCode(String code) {
-        return Optional.ofNullable(codes.remove(code));
+        return codes.take(code);
     }
 
     String newSynergiaSession(String login) {
-        String id = random();
-        synergiaSessions.put(id, login);
-        return id;
+        return synergiaSessions.issue(login);
     }
 
     Optional<String> synergiaLogin(String sessionId) {
-        return Optional.ofNullable(sessionId).map(synergiaSessions::get);
+        return synergiaSessions.find(sessionId);
     }
 
     String newToken(String login) {
-        String token = random();
+        String token = IdRegistry.randomId();
         tokens.put(token, new Token(login, clock.instant().plus(TOKEN_TTL)));
         return token;
     }
@@ -118,13 +109,11 @@ public final class MockState {
     }
 
     String newMessageSession(String login) {
-        String id = random();
-        messageSessions.put(id, login);
-        return id;
+        return messageSessions.issue(login);
     }
 
     Optional<String> messageLogin(String sessionId) {
-        return Optional.ofNullable(sessionId).map(messageSessions::get);
+        return messageSessions.find(sessionId);
     }
 
     void markRead(String login, String messageId) {
@@ -185,9 +174,5 @@ public final class MockState {
     /** Simulates the messages module dropping its own session. */
     public void expireMessageSessions() {
         messageSessions.clear();
-    }
-
-    private static String random() {
-        return UUID.randomUUID().toString().replace("-", "");
     }
 }

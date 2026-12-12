@@ -93,7 +93,7 @@ final class AuthHandlers {
 
     /** {@code GET /refreshToken}: new API token for a live Synergia session. */
     void refreshToken(MockExchange ex) {
-        Optional<String> login = state.synergiaLogin(ex.cookie("DZIENNIKSID").orElse(null));
+        Optional<String> login = ex.cookie("DZIENNIKSID").flatMap(state::synergiaLogin);
         if (login.isEmpty()) {
             ex.html(401, "");
             return;
