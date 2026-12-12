@@ -40,6 +40,7 @@ class ICalendarWriterTest {
         assertThat(ics).contains("DTSTART;VALUE=DATE:20261110\r\n");
         assertThat(ics).contains("DTEND;VALUE=DATE:20261112\r\n");
         assertThat(ics).contains("SUMMARY:Dzień wolny\r\n");
+        assertThat(ics).contains("DESCRIPTION:Święto\r\n");
         assertThat(ics).contains("CATEGORIES:FREE_DAY\r\n");
         assertThat(ics).doesNotContain("LOCATION");
     }
