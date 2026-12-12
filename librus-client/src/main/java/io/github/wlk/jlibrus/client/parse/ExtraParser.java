@@ -49,8 +49,7 @@ public final class ExtraParser {
                             Json.integer(l, "number").orElse(null))),
                     Json.integer(j, "justifiedAbsences").orElse(0),
                     Json.flag(j, "attachment"),
-                    Json.list(j, "notifiedTeachers", t -> Json.textOr(t, "name", "")).stream()
-                            .filter(name -> !name.isEmpty()).toList());
+                    Json.listPresent(j, "notifiedTeachers", t -> Json.text(t, "name")));
         });
     }
 
@@ -81,7 +80,7 @@ public final class ExtraParser {
             List<String> texts = Json.refLongs(g.path("Comments")).stream()
                     .map(comments::get).filter(c -> c != null && !c.isBlank()).toList();
             return new DescriptiveGrade(String.valueOf(id), Json.refLong(g, "Subject").orElse(null),
-                    Json.text(g, "Map").or(() -> Json.text(g, "RealGradeValue")).orElse(""),
+                    Json.firstText(g, "Map", "RealGradeValue").orElse(""),
                     skillId == null ? null : skills.get(skillId),
                     Json.refLong(g, "AddedBy").orElse(null),
                     Json.date(g, "Date").orElse(null),
@@ -106,8 +105,7 @@ public final class ExtraParser {
                 Json.dateTime(g, "addDate").orElse(null),
                 Json.integer(g, "semester").orElse(null),
                 partialComments(g),
-                Json.list(g, "implementedRequirements", r -> Json.textOr(r, "name", "")).stream()
-                        .filter(s -> !s.isEmpty()).toList(),
+                Json.listPresent(g, "implementedRequirements", r -> Json.text(r, "name")),
                 DescriptiveGrade.DescriptiveSystem.PARTIAL));
     }
 
@@ -139,7 +137,7 @@ public final class ExtraParser {
         if (comment.isTextual()) {
             return Optional.of(comment.asText().strip()).filter(s -> !s.isEmpty());
         }
-        return Json.text(comment, "content").or(() -> Json.text(comment, "text"));
+        return Json.firstText(comment, "content", "text");
     }
 
     /** {@code Auth/Subjects}: subject identifier of the newer services to the ordinary subject id. */
