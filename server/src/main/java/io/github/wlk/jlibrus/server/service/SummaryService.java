@@ -28,11 +28,8 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -63,7 +60,7 @@ public class SummaryService {
     private final SubscriptionRepository subscriptions;
     private final DispatchRepository dispatches;
     private final TimelineRepository timeline;
-    private final SettingRepository settings;
+    private final SummaryRunStore runs;
     private final ChildService childService;
     private final SyncService sync;
     private final Mailer mailer;
@@ -86,7 +83,7 @@ public class SummaryService {
         this.subscriptions = subscriptions;
         this.dispatches = dispatches;
         this.timeline = timeline;
-        this.settings = settings;
+        this.runs = new SummaryRunStore(settings);
         this.childService = childService;
         this.sync = sync;
         this.mailer = mailer;
@@ -126,7 +123,7 @@ public class SummaryService {
      * holds what the sync just noticed (typically what an outage held back).
      */
     private synchronized void retry(Frequency frequency) {
-        pending(frequency).ifPresent(run -> {
+        runs.pending(frequency).ifPresent(run -> {
             if (run.delivered()) {
                 attempt(run.retried(), this::syncDegraded);
                 return;
@@ -155,8 +152,8 @@ public class SummaryService {
      * {@code singleAttempt} (a manual run) it sends whatever data is available and is not retried.
      */
     public synchronized int sendDue(Frequency frequency, Instant at, boolean singleAttempt) {
-        pending(frequency).ifPresent(this::logSuperseded);
-        Instant until = until(frequency).orElse(null);
+        runs.pending(frequency).ifPresent(this::logSuperseded);
+        Instant until = runs.until(frequency).orElse(null);
         return attempt(singleAttempt
                 ? SummaryRun.once(frequency, at, context.zone(), until)
                 : SummaryRun.scheduled(frequency, at, context.zone(), until), this::syncDegraded);
@@ -164,7 +161,7 @@ public class SummaryService {
 
     /** Stores the run, then attempts it; a last attempt that throws ends the run instead of leaving it stored. */
     private int attempt(SummaryRun run, BooleanSupplier syncDegraded) {
-        settings.put(runKey(run.frequency()), run.encode());
+        runs.store(run);
         try {
             return attemptStored(run, syncDegraded);
         } catch (RuntimeException e) {
@@ -186,7 +183,7 @@ public class SummaryService {
             return 0;
         }
         SummaryRun delivering = run.delivering();
-        settings.put(runKey(run.frequency()), delivering.encode());
+        runs.store(delivering);
         Deliveries deliveries = deliverDue(run.frequency(), window, data);
         finish(delivering, window, data, deliveries);
         return deliveries.sent();
@@ -210,7 +207,7 @@ public class SummaryService {
     }
 
     private void forget(Frequency frequency) {
-        settings.remove(runKey(frequency));
+        runs.finish(frequency);
         sentWith.remove(frequency);
     }
 
@@ -231,31 +228,13 @@ public class SummaryService {
         return degraded ? data.asDegraded() : data;
     }
 
-    private Optional<SummaryRun> pending(Frequency frequency) {
-        return readable(runKey(frequency), value -> SummaryRun.decode(frequency, value),
-                "an unfinished run, if there was one, is not retried");
-    }
-
-    private Optional<Instant> until(Frequency frequency) {
-        return readable(untilKey(frequency), SummaryRun::decodeInstant,
-                "the next summary covers one period only, so entries noticed before it may never be mailed");
-    }
-
-    /** A stored value that cannot be read is dropped and reads as absent, so it cannot stop a frequency for good. */
-    private <T> Optional<T> readable(String key, Function<String, Optional<T>> decode, String consequence) {
-        Optional<String> stored = settings.get(key);
-        Optional<T> value = stored.flatMap(decode);
-        if (stored.isPresent() && value.isEmpty()) {
-            LOG.warnf("Dropping unreadable stored setting %s (%s): %s", key, consequence, stored.get());
-            settings.remove(key);
-        }
-        return value;
-    }
-
-    /** Advances for the first claimed subscriber; if that fails the claim is given back, so a retry serves them. */
+    /**
+     * Moves the end of "new" once it is certain that someone is served: for the first claimed subscriber. If that
+     * fails the claim is given back, so a retry serves them.
+     */
     private void advanceOrRelease(Subscription claimed, Frequency frequency, SummaryWindow window) {
         try {
-            advanceUntil(frequency, window);
+            runs.advanceUntil(frequency, window);
         } catch (RuntimeException e) {
             releaseAfter(e, claimed, frequency, window);
             throw e;
@@ -273,11 +252,6 @@ public class SummaryService {
         }
     }
 
-    /** Moves the end of "new" to the end of this window, once it is certain that someone is served with it. */
-    private void advanceUntil(Frequency frequency, SummaryWindow window) {
-        settings.put(untilKey(frequency), window.advance(until(frequency).orElse(null)).toString());
-    }
-
     private Deliveries deliverDue(Frequency frequency, SummaryWindow window, Context data) {
         int sent = 0;
         int failed = 0;
@@ -285,7 +259,7 @@ public class SummaryService {
         boolean advanced = wanting.isEmpty();
         if (advanced) {
             // nobody to serve: nothing is held back for anyone, so a later subscriber starts from here
-            advanceUntil(frequency, window);
+            runs.advanceUntil(frequency, window);
         }
         for (Subscription subscription : wanting) {
             if (dispatches.claim(subscription.id(), frequency, window.periodKey(), context.clock().instant())) {
@@ -299,18 +273,6 @@ public class SummaryService {
             }
         }
         return new Deliveries(sent, failed);
-    }
-
-    private static String untilKey(Frequency frequency) {
-        return settingKey(frequency, "until");
-    }
-
-    private static String runKey(Frequency frequency) {
-        return settingKey(frequency, "run");
-    }
-
-    private static String settingKey(Frequency frequency, String name) {
-        return "summary." + frequency.name().toLowerCase(Locale.ROOT) + "." + name;
     }
 
     private Delivery deliver(Subscription subscription, Frequency frequency, SummaryWindow window, Context data) {
