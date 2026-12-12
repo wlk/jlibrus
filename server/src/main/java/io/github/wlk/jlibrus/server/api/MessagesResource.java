@@ -8,8 +8,7 @@ import io.github.wlk.jlibrus.client.messages.Recipient;
 import io.github.wlk.jlibrus.client.messages.SentMessage;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
-import io.github.wlk.jlibrus.server.librus.Children;
-import io.github.wlk.jlibrus.server.librus.LibrusData;
+import io.github.wlk.jlibrus.server.service.MessageService;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -47,10 +46,7 @@ public class MessagesResource {
     }
 
     @Inject
-    Children children;
-
-    @Inject
-    LibrusData data;
+    MessageService messages;
 
     @Inject
     EnabledModules modules;
@@ -59,25 +55,23 @@ public class MessagesResource {
     public MessagePage list(@PathParam("id") String id, @QueryParam("mailbox") @DefaultValue("inbox") String mailbox,
                             @QueryParam("page") @DefaultValue("1") int page) {
         modules.require(MESSAGES);
-        return data.messages(id, mailbox(mailbox), Math.clamp(page, 1, 1000));
+        return messages.list(id, mailbox(mailbox), Math.clamp(page, 1, 1000));
     }
 
     @GET
     @Path("/unread")
     public Unread unread(@PathParam("id") String id) {
         modules.require(MESSAGES);
-        return new Unread(data.unreadCounts(id));
+        return new Unread(messages.unreadCounts(id));
     }
 
-    /** Opens a message; Librus marks it read, so cached lists are refreshed. */
+    /** Opens a message (Librus marks it read). */
     @GET
     @Path("/{mailbox}/{messageId}")
     public Message open(@PathParam("id") String id, @PathParam("mailbox") String mailbox,
                         @PathParam("messageId") String messageId) {
         modules.require(MESSAGES);
-        Message message = children.account(id).messages().open(mailbox(mailbox), messageId);
-        data.forgetMessages();
-        return message;
+        return messages.open(id, mailbox(mailbox), messageId);
     }
 
     /** Librus links attachments by message alone; the mailbox is only checked, like the sibling endpoints do. */
@@ -87,14 +81,14 @@ public class MessagesResource {
                            @PathParam("messageId") String messageId, @PathParam("attachmentId") String attachmentId) {
         modules.require(MESSAGES);
         mailbox(mailbox);
-        return new Link(children.account(id).messages().attachmentLink(attachmentId, messageId));
+        return new Link(messages.attachmentLink(id, messageId, attachmentId));
     }
 
     @GET
     @Path("/recipients")
     public List<Recipient> recipients(@PathParam("id") String id) {
         modules.require(MESSAGES);
-        return data.recipients(id);
+        return messages.recipients(id);
     }
 
     @POST
@@ -106,9 +100,7 @@ public class MessagesResource {
         }
         OutgoingMessage message = new OutgoingMessage(request.recipientIds() == null ? List.of() : request.recipientIds(),
                 request.topic(), request.text(), blankToNull(request.replyToId()));
-        SentMessage sent = children.account(id).messages().send(message);
-        data.forgetMessages();
-        return sent;
+        return messages.send(id, message);
     }
 
     static Mailbox mailbox(String raw) {
