@@ -161,7 +161,7 @@ public final class MessagesClient {
     }
 
     private HttpResult get(String path) {
-        return session.http().get(uri(path), Map.of("Accept", "application/json"));
+        return session.http().getJson(uri(path));
     }
 
     private URI uri(String path) {

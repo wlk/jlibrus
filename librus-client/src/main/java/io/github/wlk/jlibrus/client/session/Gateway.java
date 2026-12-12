@@ -7,7 +7,6 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.parse.Json;
 
-import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -15,8 +14,6 @@ import java.util.function.Supplier;
  * Librus says it expired: first with a token refresh, then with a full password login.
  */
 public final class Gateway {
-
-    private static final Map<String, String> ACCEPT_JSON = Map.of("Accept", "application/json");
 
     private final SynergiaSession session;
     private final ObjectMapper json;
@@ -109,7 +106,7 @@ public final class Gateway {
     }
 
     private HttpResult fetch(String resource) {
-        return session.http().get(session.endpoints().gateway(resource), ACCEPT_JSON);
+        return session.http().getJson(session.endpoints().gateway(resource));
     }
 
     /** A plain 401, or an HTML login page where JSON was expected, means the session is gone. */

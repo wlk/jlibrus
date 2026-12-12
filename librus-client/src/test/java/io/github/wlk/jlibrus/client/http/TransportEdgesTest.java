@@ -1,6 +1,8 @@
 package io.github.wlk.jlibrus.client.http;
 
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
+import io.github.wlk.jlibrus.client.ScriptedServer;
+import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
 import io.github.wlk.jlibrus.client.messages.OutgoingMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +42,17 @@ class TransportEdgesTest {
         assertThat(result(200, " \n[1]", false).looksLikeJson()).isTrue();
         assertThat(result(200, "\t{\"a\":1}", false).looksLikeJson()).isTrue();
         assertThat(result(200, "<html>", false).looksLikeJson()).isFalse();
+    }
+
+    @Test
+    void jsonGetAsksForJson() {
+        try (ScriptedServer server = new ScriptedServer().on("/j", Reply.json(200, "{}"))) {
+            HttpResult result = HttpTransport.withDefaults().getJson(server.base().resolve("/j"));
+
+            assertThat(result.body()).isEqualTo("{}");
+            assertThat(server.seen().getLast().method()).isEqualTo("GET");
+            assertThat(server.seen().getLast().header("Accept")).isEqualTo("application/json");
+        }
     }
 
     @Test

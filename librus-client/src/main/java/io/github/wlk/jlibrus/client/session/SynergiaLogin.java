@@ -116,13 +116,13 @@ final class SynergiaLogin {
 
     /** Some accounts need TokenInfo/UserInfo touched once before other gateway resources answer. */
     private void activateGateway() {
-        HttpResult tokenInfo = http.get(endpoints.gateway("Auth/TokenInfo"), Map.of("Accept", "application/json"));
+        HttpResult tokenInfo = http.getJson(endpoints.gateway("Auth/TokenInfo"));
         if (!tokenInfo.isSuccess() || !tokenInfo.looksLikeJson()) {
             return;
         }
         String user = parse(tokenInfo.body()).path("UserIdentifier").asText("");
         if (Identifiers.isSafeId(user)) {
-            http.get(endpoints.gateway("Auth/UserInfo/" + user), Map.of("Accept", "application/json"));
+            http.getJson(endpoints.gateway("Auth/UserInfo/" + user));
         }
     }
 

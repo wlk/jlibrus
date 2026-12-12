@@ -31,6 +31,8 @@ public final class HttpTransport {
     /** Requests a hand-walked redirect chain may take before it counts as a loop. */
     public static final int MAX_REDIRECTS = 10;
 
+    private static final String JSON = "application/json";
+
     private final HttpClient client;
     private final CookieJar cookies;
     private final String userAgent;
@@ -57,6 +59,11 @@ public final class HttpTransport {
 
     public HttpResult get(URI uri) {
         return get(uri, Map.of());
+    }
+
+    /** GET that asks for JSON ({@code Accept: application/json}). */
+    public HttpResult getJson(URI uri) {
+        return get(uri, Map.of("Accept", JSON));
     }
 
     /**
@@ -92,7 +99,7 @@ public final class HttpTransport {
     }
 
     public HttpResult sendJson(String method, URI uri, String json) {
-        Map<String, String> headers = Map.of("Content-Type", "application/json", "Accept", "application/json");
+        Map<String, String> headers = Map.of("Content-Type", JSON, "Accept", JSON);
         return send(base(uri, headers)
                 .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
