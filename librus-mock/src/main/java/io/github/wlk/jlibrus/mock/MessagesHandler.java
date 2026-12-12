@@ -2,22 +2,18 @@ package io.github.wlk.jlibrus.mock;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.wlk.jlibrus.mock.fixtures.MessageFixtures;
 import io.github.wlk.jlibrus.mock.http.MockExchange;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** The messages module: its own session bootstrap plus the JSON API under {@code /api}. */
 final class MessagesHandler {
@@ -26,7 +22,6 @@ final class MessagesHandler {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Pattern DETAIL = Pattern.compile("/api/(inbox|outbox)/messages/(\\d+)");
     private static final Pattern ATTACHMENT = Pattern.compile("/api/attachments/(\\d+)/messages/(\\d+)");
-    private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final MockState state;
     private final String base;
@@ -68,13 +63,11 @@ final class MessagesHandler {
             ex.json(401, "{\"error\":\"unauthorized\"}");
             return;
         }
-        LocalDate today = LocalDate.now(state.clock().withZone(MockLibrus.ZONE));
-        MessageFixtures fixtures = new MessageFixtures(today);
         if ("POST".equals(ex.method())) {
             send(ex, login.get());
             return;
         }
-        route(ex, login.get(), fixtures);
+        route(ex, login.get(), new MessageFixtures(state.today()));
     }
 
     private void route(MockExchange ex, String login, MessageFixtures fixtures) {
@@ -89,7 +82,7 @@ final class MessagesHandler {
         } else if ("/api/inbox/messages".equals(path)) {
             ex.json(200, fixtures.inboxPage(page(ex), limit(ex), id -> state.isRead(login, id)).toString());
         } else if ("/api/outbox/messages".equals(path)) {
-            ex.json(200, outbox(login).toString());
+            ex.json(200, MessageFixtures.outbox(sentBy(login).toList()).toString());
         } else if (detail.matches()) {
             detail(ex, login, fixtures, detail.group(1), detail.group(2));
         } else if ("/api/receivers/types".equals(path)) {
@@ -111,13 +104,12 @@ final class MessagesHandler {
                 return;
             }
             state.markRead(login, id);
-            ex.json(200, fixtures.detail(message.get(), LocalDateTime.now(state.clock().withZone(MockLibrus.ZONE))).toString());
+            ex.json(200, fixtures.detail(message.get(), state.now()).toString());
             return;
         }
-        state.sentMessages().stream()
-                .filter(s -> s.login().equals(login) && String.valueOf(s.id()).equals(id))
+        sentBy(login).filter(s -> String.valueOf(s.id()).equals(id))
                 .findFirst()
-                .ifPresentOrElse(s -> ex.json(200, sentDetail(s).toString()), () -> ex.json(404, "{}"));
+                .ifPresentOrElse(s -> ex.json(200, MessageFixtures.sentDetail(s).toString()), () -> ex.json(404, "{}"));
     }
 
     private void send(MockExchange ex, String login) {
@@ -142,29 +134,8 @@ final class MessagesHandler {
         ex.json(200, reply ? "{\"data\":{\"status\":\"sent\"}}" : "{\"data\":{\"messageId\":" + id + ",\"status\":\"sent\"}}");
     }
 
-    private ObjectNode outbox(String login) {
-        ArrayNode data = MAPPER.createArrayNode();
-        state.sentMessages().stream().filter(s -> s.login().equals(login))
-                .forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
-                        .put("receiverName", s.recipients().toString())
-                        .put("topic", s.topic()).put("content", encode(s.text()))
-                        .put("sendDate", TS.format(LocalDateTime.ofInstant(s.at(), MockLibrus.ZONE)))
-                        .putNull("readDate").put("isAnyFileAttached", false));
-        ObjectNode root = MAPPER.createObjectNode();
-        root.set("data", data);
-        root.put("total", data.size());
-        return root;
-    }
-
-    private ObjectNode sentDetail(MockState.SentRecord s) {
-        ObjectNode root = MAPPER.createObjectNode();
-        ObjectNode data = root.putObject("data").put("messageId", String.valueOf(s.id())).put("topic", s.topic())
-                .put("Message", encode(s.text())).put("sendDate", TS.format(LocalDateTime.ofInstant(s.at(), MockLibrus.ZONE)))
-                .put("noReply", 0);
-        data.putArray("attachments");
-        ArrayNode receivers = data.putArray("receivers");
-        s.recipients().forEach(r -> receivers.addObject().put("receiverId", r).put("name", "Odbiorca " + r).put("readed", ""));
-        return root;
+    private Stream<MockState.SentRecord> sentBy(String login) {
+        return state.sentMessages().stream().filter(s -> s.login().equals(login));
     }
 
     private static int page(MockExchange ex) {
@@ -194,9 +165,5 @@ final class MessagesHandler {
         } catch (IllegalArgumentException e) {
             return "";
         }
-    }
-
-    private static String encode(String text) {
-        return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 }

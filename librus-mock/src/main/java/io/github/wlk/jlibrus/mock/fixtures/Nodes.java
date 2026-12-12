@@ -1,5 +1,6 @@
 package io.github.wlk.jlibrus.mock.fixtures;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -29,9 +30,10 @@ final class Nodes {
         return object().put("Id", id).put("Url", "https://api.librus.pl/2.0/" + resource + "/" + id);
     }
 
-    static ObjectNode root(String key, ArrayNode items) {
+    /** Object with a single member, the usual Librus envelope ({@code {"Grades": [...]}}). */
+    static ObjectNode root(String key, JsonNode value) {
         ObjectNode root = object();
-        root.set(key, items);
+        root.set(key, value);
         return root;
     }
 

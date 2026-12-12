@@ -3,6 +3,8 @@ package io.github.wlk.jlibrus.mock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,8 +50,13 @@ public final class MockState {
         accounts.forEach(a -> this.accounts.put(a.login(), a));
     }
 
-    public Clock clock() {
-        return clock;
+    /** Wall-clock time at the school (Librus shows local times). */
+    LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), MockLibrus.ZONE);
+    }
+
+    LocalDate today() {
+        return now().toLocalDate();
     }
 
     public Optional<MockAccount> account(String login) {

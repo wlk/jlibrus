@@ -34,9 +34,7 @@ public final class StudentCalendar {
                 slots.addArray().add(lesson(day, slot + 1, plan.get(slot), currentWeek));
             }
         }
-        ObjectNode root = Nodes.object();
-        root.set("Timetable", days);
-        return root;
+        return Nodes.root("Timetable", days);
     }
 
     private ObjectNode lesson(LocalDate day, int lessonNo, SchoolFixtures.Course course, boolean currentWeek) {
