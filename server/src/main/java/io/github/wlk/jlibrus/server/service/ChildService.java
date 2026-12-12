@@ -1,6 +1,5 @@
 package io.github.wlk.jlibrus.server.service;
 
-import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.model.LuckyNumber;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
@@ -129,16 +128,16 @@ public class ChildService {
                 timeline.findRecent(id, context.modules().types(), RECENT_LIMIT));
     }
 
-    /** Unread inbox messages; null when unknown or when the messages module is switched off. */
+    /**
+     * Unread inbox messages; null when unknown or when the messages module is switched off. A count that cannot be
+     * read is unknown, whatever failed: it never takes the rest of the dashboard with it.
+     */
     private Integer unread(String id) {
         if (!context.modules().has(LibrusModule.MESSAGES)) {
             return null;
         }
-        try {
-            return data.unreadCounts(id).getOrDefault("inbox", 0);
-        } catch (LibrusException e) {
-            return null;
-        }
+        return LibrusFallback.read(LOG, "Cannot read unread messages of " + id,
+                () -> data.unreadCounts(id).getOrDefault("inbox", 0), e -> null, e -> null);
     }
 
     /** Today when it still has lessons ahead, otherwise the next day with lessons (within two weeks). */

@@ -4,12 +4,18 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
+import io.github.wlk.jlibrus.server.domain.EntryType;
+import io.github.wlk.jlibrus.server.domain.TestStudent;
+import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
+import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.github.wlk.jlibrus.server.domain.view.ChildView;
+import io.github.wlk.jlibrus.server.domain.view.Dashboard;
 import io.github.wlk.jlibrus.server.domain.view.FamilyDashboard;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
 import io.github.wlk.jlibrus.server.librus.LibrusSettings;
+import io.github.wlk.jlibrus.server.persistence.TimelineRepository;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import org.junit.jupiter.api.Test;
@@ -26,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -104,6 +111,19 @@ class ChildServiceTest {
     }
 
     @Test
+    void unreadCountThatCannotBeReadIsUnknownAndTheDashboardIsStillShown() {
+        ChildService librusFails = new ChildService(children, readable(new LibrusException.ServiceUnavailable("down")),
+                noTimeline(), at("2026-11-23T08:00:00Z"));
+        ChildService serverFails = new ChildService(children, readable(new IllegalStateException("bad counts")),
+                noTimeline(), at("2026-11-23T08:00:00Z"));
+
+        assertThat(librusFails.dashboard("1111111u").unreadMessages()).isNull();
+        Dashboard dashboard = serverFails.dashboard("1111111u");
+        assertThat(dashboard.unreadMessages()).isNull();
+        assertThat(dashboard.lessons()).isNotEmpty();
+    }
+
+    @Test
     void calendarIsAskedAboutExactlyTheTimetableWeeksAnAgendaReads() {
         // a Wednesday; an agenda reads lessons from the week of today - 7 to the week of today + 21
         LocalDate today = LocalDate.of(2026, 11, 25);
@@ -128,6 +148,47 @@ class ChildServiceTest {
                         LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14)),
                 List.of(LocalDate.of(2026, 11, 23)),
                 List.of());
+    }
+
+    /** The test student's data for every child (lessons on Monday and Tuesday 2026-11-23/24); unread counts fail. */
+    private LibrusData readable(RuntimeException unreadFailure) {
+        return new LibrusData(children, null, EnabledModules.all()) {
+            @Override
+            public Directory directory(String childId) {
+                return TestStudent.directory();
+            }
+
+            @Override
+            public StudentRecords records(String childId) {
+                return TestStudent.records();
+            }
+
+            @Override
+            public List<TimetableEntry> timetable(String childId, LocalDate monday) {
+                return TestStudent.timetable().stream()
+                        .filter(l -> !l.date().isBefore(monday) && l.date().isBefore(monday.plusWeeks(1))).toList();
+            }
+
+            @Override
+            public Map<String, Integer> unreadCounts(String childId) {
+                throw unreadFailure;
+            }
+        };
+    }
+
+    /** No recent changes, without a database. */
+    private static TimelineRepository noTimeline() {
+        return new TimelineRepository(null) {
+            @Override
+            public List<TimelineEntry> findRecent(String childId, Set<EntryType> types, int limit) {
+                return List.of();
+            }
+        };
+    }
+
+    private static AppContext at(String instant) {
+        return new AppContext(Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), ZoneId.of("Europe/Warsaw"),
+                Locale.ROOT, null, EnabledModules.all());
     }
 
     /** Settings of accounts that are never contacted. */
