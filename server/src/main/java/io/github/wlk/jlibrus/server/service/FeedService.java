@@ -5,7 +5,6 @@ import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.CalendarFeed;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.SecretTokens;
-import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Failed;
 import io.github.wlk.jlibrus.server.domain.agenda.FeedSources.Read;
@@ -22,7 +21,6 @@ import org.jboss.logging.Logger;
 
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,9 +65,7 @@ public class FeedService {
     @Startup
     void createDefault() {
         if (feeds.findAll().isEmpty()) {
-            Set<EntryType> types = EnumSet.copyOf(EntryType.calendarTypes());
-            types.remove(EntryType.LESSON);
-            feeds.save(new CalendarFeed(UUID.randomUUID().toString(), "Librus", SecretTokens.newToken(), Set.of(), types,
+            feeds.save(CalendarFeed.initial(UUID.randomUUID().toString(), SecretTokens.newToken(),
                     context.clock().instant()));
             LOG.info("Created default calendar feed");
         }
@@ -81,7 +77,7 @@ public class FeedService {
 
     public CalendarFeed create(String name, Set<String> childIds, Set<EntryType> types) {
         return feeds.save(new CalendarFeed(UUID.randomUUID().toString(), name, SecretTokens.newToken(), childIds,
-                calendarOnly(types), context.clock().instant()));
+                CalendarFeed.calendarOnly(types), context.clock().instant()));
     }
 
     public CalendarFeed update(String id, String name, Set<String> childIds, Set<EntryType> types) {
@@ -89,7 +85,8 @@ public class FeedService {
         // a saved feed starts without a last good copy, also when it is saved back to an earlier selection
         lastGood.remove(id);
         Set<EntryType> kept = context.modules().keepingHidden(types, current.types());
-        return feeds.save(new CalendarFeed(id, name, current.token(), childIds, calendarOnly(kept), current.createdAt()));
+        return feeds.save(new CalendarFeed(id, name, current.token(), childIds, CalendarFeed.calendarOnly(kept),
+                current.createdAt()));
     }
 
     /** Invalidates the old URL immediately; subscribers must use the new one. */
@@ -143,12 +140,8 @@ public class FeedService {
         List<Source> sources = childService.ids().stream().filter(feed::includesChild).map(this::source).toList();
         List<Read> usable = FeedSources.usable(sources)
                 .orElseThrow(() -> new LibrusException.ServiceUnavailable("children failing: " + failing(sources)));
-        boolean several = sources.size() > 1;
-        List<CalendarItem> items = usable.stream().flatMap(read -> read.items().stream()
-                        .filter(i -> feed.types().contains(i.type()))
-                        .map(i -> toCalendarItem(i, several ? read.name() : null)))
-                .toList();
-        return new ICalendarWriter(context.zone(), context.clock()::instant).write(feed.name(), items);
+        List<CalendarItem> events = feed.events(usable, sources.size() > 1);
+        return new ICalendarWriter(context.zone(), context.clock()::instant).write(feed.name(), events);
     }
 
     /**
@@ -183,19 +176,5 @@ public class FeedService {
     private static String failing(List<Source> sources) {
         return sources.stream().filter(Failed.class::isInstance).map(Failed.class::cast)
                 .map(failed -> failed.childId() + " (" + failed.reason() + ")").collect(Collectors.joining(", "));
-    }
-
-    static CalendarItem toCalendarItem(AgendaItem item, String childName) {
-        String summary = childName == null ? item.title() : childName + ": " + item.title();
-        return new CalendarItem(item.uid(), summary, item.detail(), item.location(), item.type().name(), item.when());
-    }
-
-    private static Set<EntryType> calendarOnly(Set<EntryType> types) {
-        Set<EntryType> result = EnumSet.noneOf(EntryType.class);
-        types.stream().filter(EntryType::isCalendar).forEach(result::add);
-        if (result.isEmpty()) {
-            throw new IllegalArgumentException("Choose at least one calendar entry type");
-        }
-        return result;
     }
 }
