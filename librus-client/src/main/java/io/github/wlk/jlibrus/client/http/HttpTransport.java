@@ -28,6 +28,12 @@ public final class HttpTransport {
     public static final String DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 
+    /** How long connecting may take unless configured otherwise. */
+    public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+
+    /** How long one request may take unless configured otherwise. */
+    public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
     /** Requests a hand-walked redirect chain may take before it counts as a loop. */
     public static final int MAX_REDIRECTS = 10;
 
@@ -50,7 +56,7 @@ public final class HttpTransport {
     }
 
     public static HttpTransport withDefaults() {
-        return new HttpTransport(DEFAULT_USER_AGENT, Duration.ofSeconds(10), Duration.ofSeconds(30));
+        return new HttpTransport(DEFAULT_USER_AGENT, DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT);
     }
 
     public HttpResult get(URI uri, Map<String, String> headers) {
