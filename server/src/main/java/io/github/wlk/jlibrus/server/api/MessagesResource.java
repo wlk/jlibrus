@@ -104,8 +104,11 @@ public class MessagesResource {
         if (request == null) {
             throw new IllegalArgumentException("Message body is required");
         }
-        OutgoingMessage message = new OutgoingMessage(request.recipientIds() == null ? List.of() : request.recipientIds(),
-                request.topic(), request.text(), blankToNull(request.replyToId()));
+        List<String> recipientIds = request.recipientIds() == null ? List.of() : request.recipientIds();
+        String replyToId = blankToNull(request.replyToId());
+        OutgoingMessage message = replyToId == null
+                ? OutgoingMessage.newThread(recipientIds, request.topic(), request.text())
+                : OutgoingMessage.reply(recipientIds, request.topic(), request.text(), replyToId);
         SentMessage sent = children.account(id).messages().send(message);
         data.forgetMessages();
         return sent;
