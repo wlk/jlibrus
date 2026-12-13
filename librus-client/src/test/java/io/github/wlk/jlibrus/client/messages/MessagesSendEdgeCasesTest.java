@@ -11,9 +11,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** Send outcomes, attachment links and bootstrap failures, scripted. */
 class MessagesSendEdgeCasesTest {
@@ -39,6 +46,85 @@ class MessagesSendEdgeCasesTest {
 
     private static OutgoingMessage message() {
         return OutgoingMessage.newThread(List.of("11"), "Temat", "Treść");
+    }
+
+    @Test
+    void theAfterRequestHookRunsOnceTheMessageIsPostedWhateverLibrusAnswers() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/messages", Reply.html(200, ""));
+
+        messages.send(message(), runs::incrementAndGet);
+        server.on("/api/messages", Reply.json(502, "{}"));
+        assertThatThrownBy(() -> messages.send(message(), runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(runs).hasValue(2);
+    }
+
+    @Test
+    void aFailingHookDoesNotHideHowTheSendEnded() {
+        server.on("/api/messages", Reply.json(502, "{}"));
+        IllegalStateException hookFailure = new IllegalStateException("cache down");
+
+        assertThatThrownBy(() -> messages.send(message(), () -> {
+            throw hookFailure;
+        })).isInstanceOf(LibrusException.ServiceUnavailable.class).hasMessageContaining("outbox")
+                .hasSuppressedException(hookFailure);
+    }
+
+    @Test
+    void aFailingHookDoesNotHideASentMessage() {
+        server.on("/api/messages", Reply.json(200, "{\"data\":{\"messageId\":42}}"));
+        IllegalStateException hookFailure = new IllegalStateException("cache down");
+        List<LogRecord> logged = new CopyOnWriteArrayList<>();
+        Logger log = Logger.getLogger(MessagesClient.class.getName());
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                logged.add(logRecord);
+            }
+
+            @Override
+            public void flush() {
+                // nothing is buffered
+            }
+
+            @Override
+            public void close() {
+                // nothing to release
+            }
+        };
+        log.addHandler(handler);
+        try {
+            SentMessage sent = messages.send(message(), () -> {
+                throw hookFailure;
+            });
+
+            assertThat(sent.messageId()).isEqualTo(42L);
+            assertThat(logged).singleElement().satisfies(logRecord -> {
+                assertThat(logRecord.getLevel()).isEqualTo(Level.WARNING);
+                assertThat(logRecord.getThrown()).isSameAs(hookFailure);
+            });
+        } finally {
+            log.removeHandler(handler);
+        }
+    }
+
+    @Test
+    void aNullHookIsRefusedBeforeAnyRequest() {
+        assertThatThrownBy(() -> messages.send(message(), null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", null)).isInstanceOf(NullPointerException.class);
+        assertThat(server.seen()).isEmpty();
+    }
+
+    @Test
+    void aSendThatFailsBeforePostingNeverRunsTheHook() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/me", Reply.json(503, "{}"));
+
+        assertThatThrownBy(() -> messages.send(message(), runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(runs).hasValue(0);
+        assertThat(server.count("/api/messages")).isZero();
     }
 
     @Test
@@ -143,6 +229,17 @@ class MessagesSendEdgeCasesTest {
 
         assertThat(messages.allRecipients()).extracting(Recipient::accountId).containsExactly("5");
         assertThat(server.seen()).noneMatch(s -> s.query() != null && s.query().contains("sadmin"));
+    }
+
+    @Test
+    void everyRecipientIsListedOnceInGroupOrderUnderTheFirstGroupOffered() {
+        server.on("/api/receivers/types", Reply.json(200, "{\"data\":{\"list\":[{\"id\":\"tutors\"},{\"id\":\"teachers\"}]}}"))
+                .on("/api/receivers/groups/school-employees", s -> s.query().contains("tutors")
+                        ? Reply.json(200, "{\"receivers\":[{\"accountId\":\"7\"},{\"accountId\":\"3\"}]}")
+                        : Reply.json(200, "{\"receivers\":[{\"accountId\":\"9\"},{\"accountId\":\"3\"},{\"accountId\":\"1\"}]}"));
+
+        assertThat(messages.allRecipients()).extracting(Recipient::accountId, Recipient::groupId).containsExactly(
+                tuple("7", "tutors"), tuple("3", "tutors"), tuple("9", "teachers"), tuple("1", "teachers"));
     }
 
     @Test

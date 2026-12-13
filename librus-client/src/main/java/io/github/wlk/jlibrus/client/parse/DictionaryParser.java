@@ -130,6 +130,6 @@ public final class DictionaryParser {
 
     public static List<NoteCategory> noteCategories(JsonNode root) {
         return Json.list(root, "Categories", c -> new NoteCategory(Json.requiredLong(c, "Id"),
-                Json.text(c, "CategoryName").or(() -> Json.text(c, "Name")).orElse("")));
+                Json.firstText(c, "CategoryName", "Name").orElse("")));
     }
 }

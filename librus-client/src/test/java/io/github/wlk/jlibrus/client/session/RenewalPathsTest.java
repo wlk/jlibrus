@@ -120,6 +120,20 @@ class RenewalPathsTest {
     }
 
     @Test
+    void markAsReadThatLibrusRefusesIsReportedButAnAlreadyReadNoticeIsNot() {
+        loginWithRefreshingTokens()
+                .on("/gateway/api/2.0/SchoolNotices/MarkAsRead/bad", Reply.json(400, "{\"Code\":\"Other\"}"))
+                .on("/gateway/api/2.0/SchoolNotices/MarkAsRead/old", Reply.json(400, "{\"Code\":\"InvalidRequest\"}"));
+        LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
+                .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+
+        assertThatThrownBy(() -> account.markAnnouncementRead("bad")).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageContaining("HTTP 400");
+        account.markAnnouncementRead("old");
+        assertThat(server.count("/refreshToken")).as("a refusal is not an expired session").isZero();
+    }
+
+    @Test
     void refreshAnsweringErrorFallsBackToPasswordLogin() {
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/")
                 .on("/refreshToken", Reply.cookies(500, "", "oauth_token=new; Path=/"));

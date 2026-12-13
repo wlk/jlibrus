@@ -43,8 +43,17 @@ class ChildrenApiIT {
     }
 
     @Test
+    void anUnknownMailboxIsABadRequestBeforeTheChildIsLookedUp() {
+        Session.as(cookie).get("/api/children/nobody/messages/spam/1").then().statusCode(400)
+                .body("error", equalTo("invalid_request"));
+        Session.as(cookie).get("/api/children/nobody/messages?mailbox=spam").then().statusCode(400)
+                .body("error", equalTo("invalid_request"));
+    }
+
+    @Test
     void unknownChildIs404() {
         Session.as(cookie).get("/api/children/nobody/grades").then().statusCode(404);
+        Session.as(cookie).get("/api/children/nobody/dashboard").then().statusCode(404);
     }
 
     @Test
@@ -123,6 +132,40 @@ class ChildrenApiIT {
                 .post(OLA + "/messages").then().statusCode(400);
         Session.as(cookie).get(OLA + "/messages?mailbox=outbox").then().statusCode(200).body("total", greaterThan(0));
         Session.as(cookie).get(OLA + "/messages?mailbox=spam").then().statusCode(400);
+    }
+
+    @Test
+    void openingOrSendingAMessageRefreshesTheCachedMessages() {
+        String janek = "/api/children/7654321u/messages";
+        List<String> unread = Session.as(cookie).get(janek).then().statusCode(200)
+                .extract().path("items.findAll { it.readAt == null }.id");
+        assertThat(unread).as("the mock inbox has an unread message").isNotEmpty();
+        int before = Session.as(cookie).get(janek + "/unread").then().statusCode(200).extract().path("counts.inbox");
+        Session.as(cookie).get(janek + "/inbox/" + unread.getFirst()).then().statusCode(200);
+        Session.as(cookie).get(janek + "/unread").then().statusCode(200).body("counts.inbox", equalTo(before - 1));
+
+        int sent = Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).extract().path("total");
+        Session.as(cookie).contentType("application/json")
+                .body(Map.of("recipientIds", List.of("1001"), "topic", "Pytanie", "text", "Czy jutro jest sprawdzian?"))
+                .post(janek).then().statusCode(200);
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent + 1));
+    }
+
+    @Test
+    void aSendThatEndsUnclearStillRefreshesTheOutboxTheUserIsToldToCheck() {
+        String janek = "/api/children/7654321u/messages";
+        int sent = Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).extract().path("total");
+
+        MockLibrusResource.mock().state().failSendsAfterStoring(true);
+        try {
+            Session.as(cookie).contentType("application/json")
+                    .body(Map.of("recipientIds", List.of("1001"), "topic", "Wycieczka", "text", "Czy zgoda jest potrzebna?"))
+                    .post(janek).then().statusCode(503);
+        } finally {
+            MockLibrusResource.mock().state().failSendsAfterStoring(false);
+        }
+
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent + 1));
     }
 
     @Test

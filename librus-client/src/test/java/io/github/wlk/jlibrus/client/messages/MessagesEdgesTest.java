@@ -41,6 +41,43 @@ class MessagesEdgesTest {
     }
 
     @Test
+    void theAfterRequestHookRunsOnceTheMessageIsAskedForWhateverLibrusAnswers() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/inbox/messages/7", Reply.json(200, "{\"data\":{\"messageId\":\"7\"}}"));
+
+        assertThat(messages.open(Mailbox.INBOX, "7", runs::incrementAndGet).id()).isEqualTo("7");
+        server.on("/api/inbox/messages/7", Reply.json(503, "{}"));
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(runs).hasValue(2);
+    }
+
+    @Test
+    void anOpenThatCannotReachLibrusNeverRunsTheHook() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/inbox/unreadMessagesCount", Reply.json(200, "{\"data\":{}}"));
+        messages.unreadCounts();
+        server.close();
+
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", runs::incrementAndGet))
+                .isInstanceOf(LibrusException.Unreachable.class);
+        assertThat(runs).hasValue(0);
+    }
+
+    @Test
+    void anOpenThatFailsBeforeAskingForTheMessageNeverRunsTheHook() {
+        AtomicInteger runs = new AtomicInteger();
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "x", runs::incrementAndGet))
+                .isInstanceOf(IllegalArgumentException.class);
+        server.on("/wiadomosci3", Reply.html(200, "<h2 class=inside>Brak dostępu</h2>"));
+
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ModuleUnavailable.class);
+        assertThat(runs).hasValue(0);
+        assertThat(server.count("/api/inbox/messages/7")).isZero();
+    }
+
+    @Test
     void invalidIdsFailBeforeAnyRequest() {
         assertThatThrownBy(() -> messages.attachmentLink("x", "1")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> messages.attachmentLink("1", "x")).isInstanceOf(IllegalArgumentException.class);

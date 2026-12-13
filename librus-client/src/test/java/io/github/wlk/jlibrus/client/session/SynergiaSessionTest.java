@@ -102,7 +102,7 @@ class SynergiaSessionTest {
                 ? Reply.json(200, "{\"status\":\"error\",\"errors\":[{\"message\":\"Złe hasło\"}]}") : Reply.html(200, "f"));
         SynergiaSession session = session();
 
-        Duration expected = SynergiaSession.FIRST_BACKOFF;
+        Duration expected = LoginBackoff.FIRST;
         for (int attempt = 1; attempt <= 7; attempt++) {
             assertThatThrownBy(session::ensureLoggedIn).isInstanceOf(LibrusException.InvalidCredentials.class);
             long posts = server.seen().stream().filter(s -> "POST".equals(s.method())).count();
@@ -111,8 +111,8 @@ class SynergiaSessionTest {
             assertThatThrownBy(session::ensureLoggedIn).isInstanceOf(LibrusException.InvalidCredentials.class);
             assertThat(server.seen().stream().filter(s -> "POST".equals(s.method())).count()).isEqualTo(attempt);
             now.set(now.get().plusSeconds(1));
-            expected = expected.multipliedBy(2).compareTo(SynergiaSession.MAX_BACKOFF) > 0
-                    ? SynergiaSession.MAX_BACKOFF : expected.multipliedBy(2);
+            expected = expected.multipliedBy(2).compareTo(LoginBackoff.MAX) > 0
+                    ? LoginBackoff.MAX : expected.multipliedBy(2);
         }
     }
 
@@ -129,7 +129,7 @@ class SynergiaSessionTest {
         });
         SynergiaSession session = session();
         assertThatThrownBy(session::ensureLoggedIn).isInstanceOf(LibrusException.InvalidCredentials.class);
-        now.set(now.get().plus(SynergiaSession.FIRST_BACKOFF));
+        now.set(now.get().plus(LoginBackoff.FIRST));
 
         assertThat(session.ensureLoggedIn()).isEqualTo(1);
     }

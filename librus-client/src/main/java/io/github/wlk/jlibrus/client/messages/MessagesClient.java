@@ -10,10 +10,13 @@ import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.parse.Json;
 import io.github.wlk.jlibrus.client.session.SynergiaSession;
 
-import java.util.HashSet;
+import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * The messages module ("Wiadomości"). It has its own session, opened from a Synergia session via
@@ -23,6 +26,7 @@ import java.util.Set;
 public final class MessagesClient {
 
     static final String API = "/api";
+    private static final System.Logger LOG = System.getLogger(MessagesClient.class.getName());
 
     private final SynergiaSession session;
     private final MessagesSessionOpener opener;
@@ -43,8 +47,20 @@ public final class MessagesClient {
 
     /** Opens one message. <strong>Librus marks it read.</strong> */
     public Message open(Mailbox mailbox, String messageId) {
+        return open(mailbox, messageId, MessagesClient::nothing);
+    }
+
+    /**
+     * Opens one message, like {@link #open(Mailbox, String)}. {@code afterRequest} runs once the request for it has
+     * gone out, whatever Librus answers, because Librus may have marked it read. It does not run when the call fails
+     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached. A failure of the
+     * hook never replaces how the open ended: after a failed open it is added to that failure as suppressed, and after
+     * a successful one it is logged as a warning and the message is returned.
+     */
+    public Message open(Mailbox mailbox, String messageId, Runnable afterRequest) {
+        Objects.requireNonNull(afterRequest, "afterRequest");
         requireNumeric(messageId);
-        return MessageParser.message(read("/" + mailbox.path() + "/messages/" + messageId), mailbox);
+        return MessageParser.message(read("/" + mailbox.path() + "/messages/" + messageId, afterRequest), mailbox);
     }
 
     public Map<String, Integer> unreadCounts() {
@@ -61,12 +77,12 @@ public final class MessagesClient {
 
     /** Lists every recipient of every offered staff group, each person once; groups this account may not read are skipped. */
     public List<Recipient> allRecipients() {
-        Set<String> seen = new HashSet<>();
-        return recipientGroups().stream()
+        Map<String, Recipient> firstByAccount = recipientGroups().stream()
                 .filter(group -> !RecipientGroups.SKIPPED.contains(group.id()))
                 .flatMap(group -> MessageParser.recipients(Json.orMissing(() -> read(recipientsPath(group))), group).stream())
-                .filter(recipient -> seen.add(recipient.accountId()))
-                .toList();
+                .collect(Collectors.toMap(Recipient::accountId, recipient -> recipient, (first, later) -> first,
+                        LinkedHashMap::new));
+        return List.copyOf(firstByAccount.values());
     }
 
     private static String recipientsPath(RecipientGroup group) {
@@ -93,15 +109,31 @@ public final class MessagesClient {
      * caller should check the outbox before trying again.
      */
     public SentMessage send(OutgoingMessage message) {
-        return session.exclusive(() -> sendOnce(message));
+        return send(message, MessagesClient::nothing);
     }
 
-    private SentMessage sendOnce(OutgoingMessage message) {
+    /**
+     * Sends a message once, like {@link #send(OutgoingMessage)}. {@code afterRequest} runs once the message has been
+     * posted, whatever Librus answers, because Librus may have stored it. It does not run when the call fails before
+     * that (the login, opening the messages session, the read that proves the session works) or Librus cannot be
+     * reached. A failure of the hook never replaces how the send ended, so neither a sent message nor "check the
+     * outbox" is hidden: after a failed send it is added to that failure as suppressed, and after a successful one it
+     * is logged as a warning and the {@link SentMessage} is returned.
+     */
+    public SentMessage send(OutgoingMessage message, Runnable afterRequest) {
+        Objects.requireNonNull(afterRequest, "afterRequest");
+        return session.exclusive(() -> sendOnce(message, afterRequest));
+    }
+
+    private SentMessage sendOnce(OutgoingMessage message, Runnable afterRequest) {
         read("/me");
         String path = message.replyToId() == null ? "/messages" : "/messages/reply";
-        HttpResult result = session.http().sendJson("POST",
-                session.endpoints().messagesPath(API + path), body(message));
-        if (result.status() >= 400 && result.status() < 500) {
+        String body = body(message);
+        return acting(() -> sent(session.http().sendJson("POST", uri(path), body)), afterRequest);
+    }
+
+    private SentMessage sent(HttpResult result) {
+        if (result.isClientError()) {
             throw new LibrusException.ProtocolError("Librus refused the message (HTTP " + result.status()
                     + "); it was not sent");
         }
@@ -131,12 +163,21 @@ public final class MessagesClient {
     }
 
     private JsonNode read(String path) {
-        return session.exclusive(() -> readWithRecovery(path));
+        return read(path, MessagesClient::nothing);
     }
 
-    private JsonNode readWithRecovery(String path) {
+    private JsonNode read(String path, Runnable afterRequest) {
+        return session.exclusive(() -> readWithRecovery(path, afterRequest));
+    }
+
+    private JsonNode readWithRecovery(String path, Runnable afterRequest) {
         int generation = session.ensureLoggedIn();
         opener.ensureOpen();
+        return acting(() -> classify(path, fetch(path, generation)), afterRequest);
+    }
+
+    /** Asks for the path; a refusal reopens the messages session, and if need be logs in again, before asking again. */
+    private HttpResult fetch(String path, int generation) {
         HttpResult result = get(path);
         if (needsNewSession(result)) {
             result = reopenAndRetry(path);
@@ -146,7 +187,42 @@ public final class MessagesClient {
             opener.reopen();
             result = get(path);
         }
-        return classify(path, result);
+        return result;
+    }
+
+    /**
+     * Runs a request that may act on Librus, then {@code afterRequest}, whatever Librus answered, but not when
+     * Librus was never reached. A failure of the hook cannot hide how the request ended: it is added to the request's
+     * failure as suppressed, or logged when the request succeeded.
+     */
+    private static <T> T acting(Supplier<T> request, Runnable afterRequest) {
+        T result;
+        try {
+            result = request.get();
+        } catch (LibrusException.Unreachable e) {
+            throw e;
+        } catch (RuntimeException e) {
+            runAfterFailure(afterRequest, e);
+            throw e;
+        }
+        runAfterSuccess(afterRequest);
+        return result;
+    }
+
+    private static void runAfterSuccess(Runnable afterRequest) {
+        try {
+            afterRequest.run();
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "The afterRequest hook failed after Librus answered; the answer is returned", e);
+        }
+    }
+
+    private static void runAfterFailure(Runnable afterRequest, RuntimeException failure) {
+        try {
+            afterRequest.run();
+        } catch (RuntimeException e) {
+            failure.addSuppressed(e);
+        }
     }
 
     /** A "no access" page right after the messages session died usually means Synergia died too. */
@@ -160,13 +236,25 @@ public final class MessagesClient {
     }
 
     private HttpResult get(String path) {
-        return session.http().get(session.endpoints().messagesPath(API + path), Map.of("Accept", "application/json"));
+        return session.http().getJson(uri(path));
     }
 
+    private URI uri(String path) {
+        return session.endpoints().messagesPath(API + path);
+    }
+
+    /** The module refused the session (a 4xx other than "not found" or "slow down") or showed a page instead of JSON. */
     static boolean needsNewSession(HttpResult result) {
-        int status = result.status();
-        boolean clientError = status >= 400 && status < 500 && status != 404 && status != 429;
-        return clientError || (result.isSuccess() && !result.body().isBlank() && !result.looksLikeJson());
+        return isRefusal(result) || isPageInsteadOfJson(result);
+    }
+
+    private static boolean isRefusal(HttpResult result) {
+        return result.isClientError() && result.status() != 404 && result.status() != 429;
+    }
+
+    /** A blank success is fine: some calls answer without a body. */
+    private static boolean isPageInsteadOfJson(HttpResult result) {
+        return result.isSuccess() && !result.body().isBlank() && !result.looksLikeJson();
     }
 
     private JsonNode classify(String path, HttpResult result) {
@@ -189,6 +277,11 @@ public final class MessagesClient {
     /** A blank answer (some successful calls return no body) parses as missing, which every parser reads as empty. */
     private JsonNode parse(String body) {
         return Json.parse(json, body, e -> new LibrusException.ProtocolError("Malformed JSON from the messages module", e));
+    }
+
+    /** The hook of the calls that do not take one. */
+    private static void nothing() {
+        // nothing to do once the request has gone out
     }
 
     private static void requireNumeric(String id) {

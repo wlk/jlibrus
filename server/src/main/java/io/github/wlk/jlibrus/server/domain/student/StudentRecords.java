@@ -15,6 +15,7 @@ import io.github.wlk.jlibrus.client.model.ParentMeeting;
 import io.github.wlk.jlibrus.client.model.SchoolTrip;
 import io.github.wlk.jlibrus.client.model.TeacherAbsence;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +41,14 @@ public record StudentRecords(List<Grade> grades, List<BehaviourPoint> behaviour,
         descriptiveGrades = List.copyOf(descriptiveGrades);
         justifications = List.copyOf(justifications);
         trips = List.copyOf(trips);
+    }
+
+    /** The day a descriptive grade belongs to: its date, else the day it was added; {@code null} without either. */
+    public static LocalDate dayOf(DescriptiveGrade grade) {
+        if (grade.date() != null) {
+            return grade.date();
+        }
+        return grade.addedAt() == null ? null : grade.addedAt().toLocalDate();
     }
 
     public static StudentRecords empty() {

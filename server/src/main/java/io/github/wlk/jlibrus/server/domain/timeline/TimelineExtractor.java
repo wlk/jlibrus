@@ -27,6 +27,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static io.github.wlk.jlibrus.server.domain.Texts.blankToNull;
+
 /**
  * Converts a child's current data into timeline entries with stable keys, so a sync can store what it has
  * not seen before. {@code noticedAt} is a placeholder here; the sync decides it.
@@ -63,8 +65,7 @@ public final class TimelineExtractor {
     TimelineEntry grade(Grade grade) {
         String subject = directory.subjectName(grade.subjectId());
         String category = directory.gradeCategory(grade.categoryId()).map(c -> c.name()).orElse("");
-        String comments = String.join("; ", grade.commentIds().stream()
-                .map(id -> directory.gradeComments().get(id)).filter(c -> c != null).map(c -> c.text()).toList());
+        String comments = directory.gradeCommentText(grade.commentIds());
         String detail = String.join(" · ", List.of(category, comments).stream().filter(s -> !s.isBlank()).toList());
         return entry(EntryType.GRADE, "G" + grade.id(), subject + ": " + grade.value(), detail, subject,
                 directory.personName(grade.teacherId()), grade.addedAt(), grade.addedAt());
@@ -78,11 +79,9 @@ public final class TimelineExtractor {
                 : subject + ": " + grade.value() + optionalSuffix(skill);
         String detail = String.join("; ", Stream.concat(grade.comments().stream(),
                 grade.requirements().stream()).toList());
-        LocalDateTime added = grade.addedAt();
-        LocalDate day = grade.date() != null ? grade.date() : added == null ? null : added.toLocalDate();
         return new TimelineEntry(childId, key(EntryType.DESCRIPTIVE_GRADE, "D" + grade.id()), EntryType.DESCRIPTIVE_GRADE,
                 title, blankToNull(detail), blankToNull(subject), blankToNull(directory.personName(grade.teacherId())),
-                day, instant(added), placeholder());
+                StudentRecords.dayOf(grade), instant(grade.addedAt()), placeholder());
     }
 
     /** Keyed by status, so the school's decision on a justification shows up as a new entry. */
@@ -109,11 +108,11 @@ public final class TimelineExtractor {
     }
 
     Optional<TimelineEntry> attendance(Attendance attendance) {
-        AttendanceKind kind = directory.attendanceType(attendance.typeId()).map(t -> t.kind()).orElse(AttendanceKind.PRESENT);
+        AttendanceKind kind = directory.attendanceKind(attendance.typeId());
         if (kind == AttendanceKind.PRESENT || attendance.date() == null) {
             return Optional.empty();
         }
-        String subject = directory.lesson(attendance.lessonId()).map(l -> directory.subjectName(l.subjectId())).orElse("");
+        String subject = directory.lessonSubject(attendance.lessonId());
         String lesson = attendance.lessonNo() == null ? ""
                 : " (" + Texts.get("lesson", locale) + " " + attendance.lessonNo() + ")";
         String title = Texts.get("attendance." + kind.name(), locale) + (subject.isEmpty() ? "" : ": " + subject) + lesson;
@@ -171,9 +170,5 @@ public final class TimelineExtractor {
 
     private static String optionalSuffix(String text) {
         return text.isBlank() ? "" : " – " + text;
-    }
-
-    private static String blankToNull(String text) {
-        return text == null || text.isBlank() ? null : text;
     }
 }

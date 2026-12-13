@@ -34,14 +34,12 @@ public final class StudentCalendar {
                 slots.addArray().add(lesson(day, slot + 1, plan.get(slot), currentWeek));
             }
         }
-        ObjectNode root = Nodes.object();
-        root.set("Timetable", days);
-        return root;
+        return Nodes.root("Timetable", days);
     }
 
     private ObjectNode lesson(LocalDate day, int lessonNo, SchoolFixtures.Course course, boolean currentWeek) {
-        boolean cancelled = currentWeek && day.getDayOfWeek() == DayOfWeek.WEDNESDAY && lessonNo == 5;
-        boolean substituted = currentWeek && day.getDayOfWeek() == DayOfWeek.THURSDAY && lessonNo == 2;
+        boolean cancelled = changed(currentWeek, day, lessonNo, DayOfWeek.WEDNESDAY, 5);
+        boolean substituted = changed(currentWeek, day, lessonNo, DayOfWeek.THURSDAY, 2);
         long teacher = substituted ? 1009 : course.teacherId();
         ObjectNode l = Nodes.object().put("LessonNo", String.valueOf(lessonNo))
                 .put("HourFrom", SchoolFixtures.BELLS[lessonNo][0].toString())
@@ -57,6 +55,11 @@ public final class StudentCalendar {
             l.set("OrgTeacher", teacherRef(course.teacherId()));
         }
         return l;
+    }
+
+    /** Whether this lesson is the one the current week changes on {@code weekday}. */
+    private static boolean changed(boolean currentWeek, LocalDate day, int lessonNo, DayOfWeek weekday, int lesson) {
+        return currentWeek && day.getDayOfWeek() == weekday && lessonNo == lesson;
     }
 
     private static ObjectNode teacherRef(long id) {

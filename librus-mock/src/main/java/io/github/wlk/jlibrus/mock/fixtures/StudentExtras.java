@@ -55,9 +55,7 @@ public final class StudentExtras {
         data.addObject().put("id", 1).put("destination", "Zielona szkoła").put("route", "Szkoła - Zakopane")
                 .put("locomotion", "pociąg").put("termFrom", today.plusDays(40).toString())
                 .put("termTo", today.plusDays(44).toString()).put("creatorName", "Ewa").put("creatorLastName", "Lis");
-        ObjectNode root = Nodes.object();
-        root.set("Data", data);
-        return root;
+        return Nodes.root("Data", data);
     }
 
     public ObjectNode descriptiveGrades() {
@@ -99,9 +97,7 @@ public final class StudentExtras {
         ArrayNode data = Nodes.array();
         SchoolFixtures.COURSES.forEach(c -> data.addObject().put("identifier", "LID-SUBJ-" + c.subjectId())
                 .put("numericIdentifier", c.subjectId()).put("name", c.name()));
-        ObjectNode root = Nodes.object();
-        root.set("data", data);
-        return root;
+        return Nodes.root("data", data);
     }
 
     public ObjectNode partialGrades() {
@@ -115,8 +111,7 @@ public final class StudentExtras {
             g.putArray("comments").addObject().put("content", "Brawo!");
             g.putArray("implementedRequirements").addObject().put("name", "Czyta teksty dla dzieci");
         }
-        ObjectNode root = Nodes.object();
-        root.set("data", data);
+        ObjectNode root = Nodes.root("data", data);
         root.putObject("pagination").put("limit", 50).put("page", 1).put("total", data.size());
         return root;
     }

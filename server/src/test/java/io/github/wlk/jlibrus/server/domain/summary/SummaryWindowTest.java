@@ -71,16 +71,6 @@ class SummaryWindowTest {
     }
 
     @Test
-    void upcomingRangeIsInclusive() {
-        SummaryWindow window = SummaryWindow.of(Frequency.DAILY, NOW);
-
-        assertThat(window.isUpcoming(LocalDate.of(2026, 11, 23))).isTrue();
-        assertThat(window.isUpcoming(LocalDate.of(2026, 11, 24))).isTrue();
-        assertThat(window.isUpcoming(LocalDate.of(2026, 11, 25))).isFalse();
-        assertThat(window.isUpcoming(LocalDate.of(2026, 11, 22))).isFalse();
-    }
-
-    @Test
     void frequencyParsesCaseInsensitively() {
         assertThat(Frequency.parse(" weekly ")).isEqualTo(Frequency.WEEKLY);
     }

@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -88,6 +89,11 @@ public final class Json {
         return text.isEmpty() ? Optional.empty() : Optional.of(text);
     }
 
+    /** {@link #text} of the first of {@code fields} that has text, e.g. a newer field name before an older one. */
+    public static Optional<String> firstText(JsonNode node, String... fields) {
+        return Arrays.stream(fields).map(field -> text(node, field)).flatMap(Optional::stream).findFirst();
+    }
+
     public static String textOr(JsonNode node, String field, String fallback) {
         return text(node, field).orElse(fallback);
     }
@@ -127,7 +133,7 @@ public final class Json {
     }
 
     public static long requiredLong(JsonNode node, String field) {
-        return text(node, field).flatMap(Json::parseLong).orElseThrow(() ->
+        return longValue(node, field).orElseThrow(() ->
                 new LibrusException.ProtocolError("Missing numeric '" + field + "' in Librus response"));
     }
 
@@ -136,7 +142,7 @@ public final class Json {
     }
 
     public static Optional<Integer> integer(JsonNode node, String field) {
-        return text(node, field).flatMap(Json::parseLong).map(Long::intValue);
+        return longValue(node, field).map(Long::intValue);
     }
 
     public static boolean flag(JsonNode node, String field) {

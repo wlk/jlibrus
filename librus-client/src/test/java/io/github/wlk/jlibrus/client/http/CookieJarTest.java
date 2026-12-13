@@ -49,6 +49,24 @@ class CookieJarTest {
     }
 
     @Test
+    void aDomainCookieReplacesTheHostOnlyCopyOfTheSameNameAndPath() {
+        set(SYNERGIA, "oauth_token=host; Path=/", "keep=1; Path=/", "oauth_token=deeper; Path=/gateway");
+        set(SYNERGIA, "oauth_token=domain; Domain=librus.pl; Path=/");
+
+        assertThat(sent("https://synergia.librus.pl/gateway/x").split("; "))
+                .containsExactlyInAnyOrder("oauth_token=domain", "keep=1", "oauth_token=deeper");
+    }
+
+    @Test
+    void sameNameForAnotherDomainIsNotReplaced() {
+        set(URI.create("https://a.pl/"), "t=1; Domain=a.pl; Path=/");
+        set(URI.create("https://b.pl/"), "t=2; Domain=b.pl; Path=/");
+
+        assertThat(sent("https://a.pl/")).isEqualTo("t=1");
+        assertThat(sent("https://b.pl/")).isEqualTo("t=2");
+    }
+
+    @Test
     void zeroMaxAgeDeletes() {
         set(SYNERGIA, "oauth_token=old; Path=/");
         set(SYNERGIA, "oauth_token=deleted; Path=/; Max-Age=0");

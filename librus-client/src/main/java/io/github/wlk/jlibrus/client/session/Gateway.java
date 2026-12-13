@@ -7,10 +7,6 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.parse.Json;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -19,21 +15,14 @@ import java.util.function.Supplier;
  */
 public final class Gateway {
 
-    private static final Map<String, String> ACCEPT_JSON = Map.of("Accept", "application/json");
-
-    /** How long a refusal may be a stray one instead of "switched off": after the module's last answer, and in all. */
-    static final Duration STRAY_REFUSAL_WINDOW = Duration.ofHours(24);
-
     private final SynergiaSession session;
     private final ObjectMapper json;
-    /** When each module (a resource path without its query) last answered. */
-    private final Map<String, Instant> lastAnswered = new ConcurrentHashMap<>();
-    /** Since when each resource (with its query) has been refused on every read. */
-    private final Map<String, Instant> refusedSince = new ConcurrentHashMap<>();
+    private final RefusalLog refusals;
 
     public Gateway(SynergiaSession session, ObjectMapper json) {
         this.session = session;
         this.json = json;
+        this.refusals = new RefusalLog(session.clock());
     }
 
     /** GET {@code resource} (e.g. {@code "Grades"} or {@code "Timetables?weekStart=2026-11-23"}). */
@@ -48,35 +37,24 @@ public final class Gateway {
     public JsonNode getOrMissing(String resource) {
         try {
             JsonNode answer = get(resource);
-            lastAnswered.put(moduleOf(resource), session.clock().instant());
-            refusedSince.remove(resource);
+            refusals.answered(resource);
             return answer;
         } catch (LibrusException.ModuleUnavailable e) {
-            refusedSince.putIfAbsent(resource, session.clock().instant());
+            refusals.refused(resource);
             return MissingNode.getInstance();
         }
     }
 
     /**
-     * Whether the latest read of {@code resource} was refused although its module answered within
-     * {@link #STRAY_REFUSAL_WINDOW}: it may not be switched off at all (a proxy, a rate limiter or a Librus deploy
-     * can refuse one request), so what was read as "nothing there" may be incomplete. The refusal is kept per
+     * Whether the latest read of {@code resource} was refused although its module answered within the last 24 hours:
+     * it may not be switched off at all (a proxy, a rate limiter or a Librus deploy can refuse one request), so
+     * what was read as "nothing there" may be incomplete. The refusal is kept per
      * resource, so a timetable week that was refused stays reported while other weeks answer. A module that never
      * answered, or a resource refused for the whole window, counts as switched off (for one week of a module that
      * still answers: as having nothing).
      */
     public boolean refusedAfterAnswering(String resource) {
-        return isRecent(refusedSince.get(resource)) && isRecent(lastAnswered.get(moduleOf(resource)));
-    }
-
-    private boolean isRecent(Instant instant) {
-        return instant != null && session.clock().instant().isBefore(instant.plus(STRAY_REFUSAL_WINDOW));
-    }
-
-    /** The module a resource belongs to: its path without the query, so every week of a timetable is one module. */
-    private static String moduleOf(String resource) {
-        int query = resource.indexOf('?');
-        return query < 0 ? resource : resource.substring(0, query);
+        return refusals.refusedAfterAnswering(resource);
     }
 
     /** POST with an empty JSON object to a read-only resource that requires POST, returning its JSON. */
@@ -128,7 +106,7 @@ public final class Gateway {
     }
 
     private HttpResult fetch(String resource) {
-        return session.http().get(session.endpoints().gateway(resource), ACCEPT_JSON);
+        return session.http().getJson(session.endpoints().gateway(resource));
     }
 
     /** A plain 401, or an HTML login page where JSON was expected, means the session is gone. */

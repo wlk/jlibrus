@@ -1,11 +1,17 @@
 package io.github.wlk.jlibrus.client.http;
 
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
+import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.client.ScriptedServer;
+import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
 import io.github.wlk.jlibrus.client.messages.OutgoingMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.util.Collections;
@@ -26,11 +32,13 @@ class TransportEdgesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"199, false, false", "200, true, false", "299, true, false", "300, false, true", "399, false, true",
-            "400, false, false"})
-    void statusBoundaries(int status, boolean success, boolean redirect) {
+    @CsvSource({"199, false, false, false", "200, true, false, false", "299, true, false, false",
+            "300, false, true, false", "399, false, true, false", "400, false, false, true", "499, false, false, true",
+            "500, false, false, false"})
+    void statusBoundaries(int status, boolean success, boolean redirect, boolean clientError) {
         assertThat(result(status, "", true).isSuccess()).isEqualTo(success);
         assertThat(result(status, "", true).isRedirect()).isEqualTo(redirect);
+        assertThat(result(status, "", true).isClientError()).isEqualTo(clientError);
     }
 
     @Test
@@ -38,6 +46,30 @@ class TransportEdgesTest {
         assertThat(result(200, " \n[1]", false).looksLikeJson()).isTrue();
         assertThat(result(200, "\t{\"a\":1}", false).looksLikeJson()).isTrue();
         assertThat(result(200, "<html>", false).looksLikeJson()).isFalse();
+    }
+
+    @Test
+    void aRefusedConnectionMeansLibrusWasNeverReached() throws IOException {
+        URI closed;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = URI.create("http://localhost:" + socket.getLocalPort() + "/x");
+        }
+
+        assertThatThrownBy(() -> HttpTransport.withDefaults().getJson(closed))
+                .isInstanceOf(LibrusException.Unreachable.class)
+                .isInstanceOf(LibrusException.ServiceUnavailable.class)
+                .hasMessageContaining("ConnectException");
+    }
+
+    @Test
+    void jsonGetAsksForJson() {
+        try (ScriptedServer server = new ScriptedServer().on("/j", Reply.json(200, "{}"))) {
+            HttpResult result = HttpTransport.withDefaults().getJson(server.base().resolve("/j"));
+
+            assertThat(result.body()).isEqualTo("{}");
+            assertThat(server.seen().getLast().method()).isEqualTo("GET");
+            assertThat(server.seen().getLast().header("Accept")).isEqualTo("application/json");
+        }
     }
 
     @Test

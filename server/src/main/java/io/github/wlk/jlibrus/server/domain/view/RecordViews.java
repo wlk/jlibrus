@@ -82,12 +82,12 @@ public final class RecordViews {
         for (AttendanceKind kind : AttendanceKind.values()) {
             counts.put(kind, 0);
         }
-        records.forEach(a -> counts.merge(kind(directory, a), 1, Integer::sum));
+        records.forEach(a -> counts.merge(directory.attendanceKind(a.typeId()), 1, Integer::sum));
         int total = records.size();
         int present = counts.get(AttendanceKind.PRESENT) + counts.get(AttendanceKind.LATE);
         Double percent = total == 0 ? null : Math.round(1000.0 * present / total) / 10.0;
         List<AttendanceView> absences = records.stream()
-                .filter(a -> kind(directory, a) != AttendanceKind.PRESENT)
+                .filter(a -> directory.attendanceKind(a.typeId()) != AttendanceKind.PRESENT)
                 .sorted(Comparator.comparing(Attendance::date, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparingInt(a -> a.lessonNo() == null ? 0 : a.lessonNo()))
                 .map(a -> attendanceView(directory, a))
@@ -97,15 +97,11 @@ public final class RecordViews {
                         j.from(), j.to(), j.justifiedAbsences(), j.hasAttachment(), j.notifiedTeachers())).toList());
     }
 
-    private static AttendanceKind kind(Directory directory, Attendance attendance) {
-        return directory.attendanceType(attendance.typeId()).map(AttendanceType::kind).orElse(AttendanceKind.PRESENT);
-    }
-
     static AttendanceView attendanceView(Directory directory, Attendance a) {
         AttendanceType type = directory.attendanceType(a.typeId()).orElse(null);
-        String subject = directory.lesson(a.lessonId()).map(l -> directory.subjectName(l.subjectId())).orElse("");
-        return new AttendanceView(a.id(), a.date(), a.lessonNo(), subject, type == null ? "" : type.name(),
-                type == null ? "" : type.shortName(), kind(directory, a), directory.personName(a.teacherId()),
+        return new AttendanceView(a.id(), a.date(), a.lessonNo(), directory.lessonSubject(a.lessonId()),
+                type == null ? "" : type.name(), type == null ? "" : type.shortName(), directory.attendanceKind(a.typeId()),
+                directory.personName(a.teacherId()),
                 type == null || type.colorRgb().isBlank() ? null : "#" + type.colorRgb());
     }
 

@@ -5,6 +5,7 @@ import io.github.wlk.jlibrus.client.messages.Mailbox;
 import io.github.wlk.jlibrus.client.messages.MessageSummary;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
+import io.github.wlk.jlibrus.server.domain.account.LibrusFailures;
 import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
@@ -60,7 +61,7 @@ public class SyncService {
         }
 
         static Result failed(String childId, LibrusException failure) {
-            return new Result(childId, 0, failure.getMessage(), isTransient(failure),
+            return new Result(childId, 0, failure.getMessage(), LibrusFailures.isTransient(failure),
                     RejectedLogin.isRejection(failure));
         }
     }
@@ -131,28 +132,21 @@ public class SyncService {
     }
 
     private Result read(String childId) {
-        try {
-            Set<String> known = timeline.knownKeys(childId);
-            Optional<List<MessageSummary>> inbox = inbox(childId);
-            if (NoticePolicy.isFirstSync(known) && inbox.isEmpty()) {
-                return Result.failed(childId, "Messages unavailable; first sync postponed");
-            }
-            List<TimelineEntry> entries = collect(childId, inbox.orElse(List.of()));
-            int added = timeline.insertNew(NoticePolicy.unseen(entries, known, context.clock().instant()));
-            LOG.debugf("Synced %s: %d new entries", childId, added);
-            return Result.ok(childId, added);
-        } catch (LibrusException e) {
-            LOG.warnf("Sync of %s failed: %s", childId, e.getMessage());
-            return Result.failed(childId, e);
-        } catch (RuntimeException e) {
-            LOG.errorf(e, "Sync of %s failed unexpectedly", childId);
-            return Result.failed(childId, "Unexpected error: " + e.getClass().getSimpleName());
-        }
+        return LibrusFallback.read(LOG, "Sync of " + childId + " failed", () -> readNew(childId),
+                e -> Result.failed(childId, e),
+                e -> Result.failed(childId, "Unexpected error: " + e.getClass().getSimpleName()));
     }
 
-    static boolean isTransient(LibrusException e) {
-        return !(e instanceof LibrusException.InvalidCredentials || e instanceof LibrusException.CaptchaRequired
-                || e instanceof LibrusException.ModuleUnavailable);
+    private Result readNew(String childId) {
+        Set<String> known = timeline.knownKeys(childId);
+        Optional<List<MessageSummary>> inbox = inbox(childId);
+        if (NoticePolicy.isFirstSync(known) && inbox.isEmpty()) {
+            return Result.failed(childId, "Messages unavailable; first sync postponed");
+        }
+        List<TimelineEntry> entries = collect(childId, inbox.orElse(List.of()));
+        int added = timeline.insertNew(NoticePolicy.unseen(entries, known, context.clock().instant()));
+        LOG.debugf("Synced %s: %d new entries", childId, added);
+        return Result.ok(childId, added);
     }
 
     private List<TimelineEntry> collect(String childId, List<MessageSummary> inbox) {
@@ -183,7 +177,7 @@ public class SyncService {
             return Optional.of(data.messages(childId, Mailbox.INBOX, 1).items());
         } catch (LibrusException e) {
             LOG.debugf("Messages of %s unavailable: %s", childId, e.getMessage());
-            return isTransient(e) ? Optional.empty() : Optional.of(List.of());
+            return LibrusFailures.isTransient(e) ? Optional.empty() : Optional.of(List.of());
         }
     }
 }

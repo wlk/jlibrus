@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.domain.student;
 
 import io.github.wlk.jlibrus.client.model.AccountInfo;
+import io.github.wlk.jlibrus.client.model.AttendanceKind;
 import io.github.wlk.jlibrus.client.model.AttendanceType;
 import io.github.wlk.jlibrus.client.model.Classroom;
 import io.github.wlk.jlibrus.client.model.EventCategory;
@@ -13,8 +14,11 @@ import io.github.wlk.jlibrus.client.model.School;
 import io.github.wlk.jlibrus.client.model.SchoolClass;
 import io.github.wlk.jlibrus.client.model.Subject;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Rarely-changing reference data of one child, indexed by id, with name lookups that never fail
@@ -59,12 +63,24 @@ public record Directory(AccountInfo me, SchoolClass schoolClass, School school,
         return lookup(noteCategories, id).map(NoteCategory::name).orElse("");
     }
 
-    public Optional<LessonAssignment> lesson(Long id) {
-        return lookup(lessons, id);
+    /** Subject of a teaching assignment ({@code Lessons}), the only link an attendance has to its subject. */
+    public String lessonSubject(Long lessonId) {
+        return lookup(lessons, lessonId).map(lesson -> subjectName(lesson.subjectId())).orElse("");
     }
 
     public Optional<AttendanceType> attendanceType(Long id) {
         return lookup(attendanceTypes, id);
+    }
+
+    /** What an attendance record means; a type the directory does not know counts as present. */
+    public AttendanceKind attendanceKind(Long typeId) {
+        return attendanceType(typeId).map(AttendanceType::kind).orElse(AttendanceKind.PRESENT);
+    }
+
+    /** Texts of a grade's comments joined with "; "; comments the directory does not know are left out. */
+    public String gradeCommentText(List<Long> commentIds) {
+        return commentIds.stream().map(gradeComments::get).filter(Objects::nonNull).map(GradeComment::text)
+                .collect(Collectors.joining("; "));
     }
 
     public Optional<GradeCategory> gradeCategory(Long id) {

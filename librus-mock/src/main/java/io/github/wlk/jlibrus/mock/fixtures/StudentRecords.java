@@ -34,9 +34,7 @@ public final class StudentRecords {
                 .put("Login", account.login()).put("GroupId", 5).put("IsPremium", false).put("IsPremiumDemo", false);
         me.putObject("User").put("FirstName", account.studentFirstName()).put("LastName", account.studentLastName());
         me.put("Refresh", 900);
-        ObjectNode root = Nodes.object();
-        root.set("Me", me);
-        return root;
+        return Nodes.root("Me", me);
     }
 
     public ObjectNode schoolClass() {
@@ -47,9 +45,7 @@ public final class StudentRecords {
                 .put("EndFirstSemester", LocalDate.of(startYear + 1, 1, 25).toString())
                 .put("EndSchoolYear", LocalDate.of(startYear + 1, 6, 26).toString());
         c.set("ClassTutor", Nodes.ref(1001, "Users"));
-        ObjectNode root = Nodes.object();
-        root.set("Class", c);
-        return root;
+        return Nodes.root("Class", c);
     }
 
     int semester(LocalDate day) {

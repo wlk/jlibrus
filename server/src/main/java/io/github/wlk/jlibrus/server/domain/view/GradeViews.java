@@ -8,13 +8,13 @@ import io.github.wlk.jlibrus.client.model.Grade;
 import io.github.wlk.jlibrus.client.model.GradeCategory;
 import io.github.wlk.jlibrus.client.model.GradeKind;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
+import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 
@@ -49,16 +49,12 @@ public final class GradeViews {
                 g -> directory.subjectName(g.subjectId())));
         return bySubject.entrySet().stream()
                 .map(e -> new DescriptiveSubject(e.getKey(), e.getValue().stream()
-                        .sorted(Comparator.comparing(GradeViews::day, Comparator.nullsLast(Comparator.reverseOrder())))
+                        .sorted(Comparator.comparing(StudentRecords::dayOf, Comparator.nullsLast(Comparator.reverseOrder())))
                         .map(g -> new DescriptiveView(g.id(), g.value(), g.skill(), directory.personName(g.teacherId()),
-                                day(g), g.comments(), g.requirements(), g.system()))
+                                StudentRecords.dayOf(g), g.comments(), g.requirements(), g.system()))
                         .toList()))
                 .sorted(Comparator.comparing(DescriptiveSubject::subject, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-    }
-
-    private static LocalDate day(DescriptiveGrade grade) {
-        return grade.date() != null ? grade.date() : grade.addedAt() == null ? null : grade.addedAt().toLocalDate();
     }
 
     public static List<SubjectGrades> bySubject(Directory directory, List<Grade> grades, GradeScale scale) {
@@ -94,8 +90,7 @@ public final class GradeViews {
 
     static GradeView view(Directory directory, Grade grade) {
         GradeCategory category = directory.gradeCategory(grade.categoryId()).orElse(null);
-        String comment = grade.commentIds().stream().map(id -> directory.gradeComments().get(id))
-                .filter(Objects::nonNull).map(c -> c.text()).collect(Collectors.joining("; "));
+        String comment = directory.gradeCommentText(grade.commentIds());
         return new GradeView(grade.id(), grade.value(), category == null ? "" : category.name(), weight(category),
                 directory.personName(grade.teacherId()), grade.addedAt(), grade.semester(), grade.kind(),
                 comment.isEmpty() ? null : comment, Palette.hex(category == null ? null : category.colorId()));

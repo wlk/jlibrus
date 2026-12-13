@@ -122,9 +122,7 @@ public final class SchoolFixtures {
                 range.put("From", bell[0].toString()).put("To", bell[1].toString());
             }
         }
-        ObjectNode root = Nodes.object();
-        root.set("School", school);
-        return root;
+        return Nodes.root("School", school);
     }
 
     public static ObjectNode gradeCategories() {

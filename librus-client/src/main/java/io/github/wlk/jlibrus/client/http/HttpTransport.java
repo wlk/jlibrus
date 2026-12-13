@@ -3,10 +3,12 @@ package io.github.wlk.jlibrus.client.http;
 import io.github.wlk.jlibrus.client.LibrusException;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -28,8 +30,16 @@ public final class HttpTransport {
     public static final String DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 
+    /** How long connecting may take unless configured otherwise. */
+    public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+
+    /** How long one request may take unless configured otherwise. */
+    public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
     /** Requests a hand-walked redirect chain may take before it counts as a loop. */
     public static final int MAX_REDIRECTS = 10;
+
+    private static final String JSON = "application/json";
 
     private final HttpClient client;
     private final CookieJar cookies;
@@ -48,7 +58,7 @@ public final class HttpTransport {
     }
 
     public static HttpTransport withDefaults() {
-        return new HttpTransport(DEFAULT_USER_AGENT, Duration.ofSeconds(10), Duration.ofSeconds(30));
+        return new HttpTransport(DEFAULT_USER_AGENT, DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT);
     }
 
     public HttpResult get(URI uri, Map<String, String> headers) {
@@ -57,6 +67,11 @@ public final class HttpTransport {
 
     public HttpResult get(URI uri) {
         return get(uri, Map.of());
+    }
+
+    /** GET that asks for JSON ({@code Accept: application/json}). */
+    public HttpResult getJson(URI uri) {
+        return get(uri, Map.of("Accept", JSON));
     }
 
     /**
@@ -92,7 +107,7 @@ public final class HttpTransport {
     }
 
     public HttpResult sendJson(String method, URI uri, String json) {
-        Map<String, String> headers = Map.of("Content-Type", "application/json", "Accept", "application/json");
+        Map<String, String> headers = Map.of("Content-Type", JSON, "Accept", JSON);
         return send(base(uri, headers)
                 .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
@@ -128,13 +143,18 @@ public final class HttpTransport {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             return new HttpResult(request.uri(), response.statusCode(), response.headers(), response.body());
+        } catch (ConnectException | HttpConnectTimeoutException e) {
+            throw new LibrusException.Unreachable(unreachable(request, e), e);
         } catch (IOException e) {
-            throw new LibrusException.ServiceUnavailable(
-                    "Cannot reach " + request.uri().getHost() + ": " + e.getClass().getSimpleName(), e);
+            throw new LibrusException.ServiceUnavailable(unreachable(request, e), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new LibrusException.ServiceUnavailable("Interrupted while calling " + request.uri().getHost(), e);
         }
+    }
+
+    private static String unreachable(HttpRequest request, IOException e) {
+        return "Cannot reach " + request.uri().getHost() + ": " + e.getClass().getSimpleName();
     }
 
     private static String encode(String value) {

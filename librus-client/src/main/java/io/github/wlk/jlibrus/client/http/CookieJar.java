@@ -70,13 +70,14 @@ final class CookieJar extends CookieHandler {
         }
     }
 
-    /** One value per (name, domain, path): drop older copies so a renewed token never travels twice. */
+    /**
+     * One value per name and path for this address: drop older copies the address would also send (such as a
+     * host-only copy of a domain cookie) so a renewed token never travels twice.
+     */
     private void replace(URI uri, HttpCookie cookie) {
-        store.getCookies().stream()
+        store.get(uri).stream() // a copy, so removing from the store while walking it is safe
                 .filter(old -> old.getName().equals(cookie.getName()))
                 .filter(old -> samePath(old, cookie))
-                .filter(old -> store.get(uri).contains(old))
-                .toList()
                 .forEach(old -> store.remove(null, old));
         store.add(uri, cookie); // the JDK store ignores cookies with Max-Age=0, which completes a deletion
     }

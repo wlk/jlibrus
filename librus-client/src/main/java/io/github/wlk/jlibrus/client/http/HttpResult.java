@@ -15,6 +15,11 @@ public record HttpResult(URI uri, int status, HttpHeaders headers, String body) 
         return status >= 200 && status < 300;
     }
 
+    /** A 4xx: Librus understood the request and refused it. */
+    public boolean isClientError() {
+        return status >= 400 && status < 500;
+    }
+
     /** {@code Location} header resolved against the request address. */
     public Optional<URI> location() {
         return headers.firstValue("Location").map(String::trim).filter(s -> !s.isEmpty()).map(uri::resolve);

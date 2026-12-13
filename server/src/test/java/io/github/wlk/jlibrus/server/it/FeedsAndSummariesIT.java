@@ -93,6 +93,8 @@ class FeedsAndSummariesIT {
 
         Session.as(cookie).get("/api/subscriptions/" + id + "/preview?frequency=weekly").then().statusCode(200)
                 .body("subject", containsString("Tygodniowe podsumowanie")).body("html", containsString("Ola Kowalska"));
+        Session.as(cookie).get("/api/subscriptions/" + id + "/preview").then().statusCode(200)
+                .body("subject", containsString("Dzienne podsumowanie"));
         Session.as(cookie).post("/api/subscriptions/" + id + "/send?frequency=daily").then().statusCode(200);
         assertThat(mailbox.getMailsSentTo("mama@example.pl")).hasSize(1);
 
