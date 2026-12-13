@@ -53,9 +53,13 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
         return new OutgoingMessage(recipientIds, topic, text, null);
     }
 
-    /** A reply to the message whose {@link Message#id()} is {@code replyToId}; Librus takes that id as a number. */
+    /**
+     * A reply to the message whose {@link Message#id()} is {@code replyToId}; Librus takes that id as a number.
+     * Recipients, topic and text are checked first, as for a new thread, and the id after them.
+     */
     public static OutgoingMessage reply(List<String> recipientIds, String topic, String text, String replyToId) {
-        return new OutgoingMessage(recipientIds, topic, text, messageNumber(replyToId));
+        OutgoingMessage thread = newThread(recipientIds, topic, text);
+        return new OutgoingMessage(thread.recipientIds(), thread.topic(), thread.text(), messageNumber(replyToId));
     }
 
     /**

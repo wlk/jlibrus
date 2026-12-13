@@ -107,4 +107,15 @@ class MessageTextTest {
         assertThat(OutgoingMessage.newThread(List.of("　12 "), "t", "x").recipientIds()).containsExactly("12");
     }
 
+    @Test
+    void aReplyChecksRecipientsTopicAndTextBeforeItsId() {
+        assertThatThrownBy(() -> OutgoingMessage.reply(List.of(), "t", "x", "abc"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("recipients");
+        assertThatThrownBy(() -> OutgoingMessage.reply(List.of("12"), " ", "x", "abc"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Topic");
+        assertThatThrownBy(() -> OutgoingMessage.reply(List.of("12"), "t", "", "abc"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Text");
+        assertThatThrownBy(() -> OutgoingMessage.reply(null, "t", "x", "abc"))
+                .isInstanceOf(NullPointerException.class).hasMessage("recipientIds");
+    }
 }
