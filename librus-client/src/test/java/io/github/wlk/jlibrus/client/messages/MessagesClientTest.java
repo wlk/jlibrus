@@ -80,7 +80,7 @@ class MessagesClientTest {
     @Test
     void sendsNewMessageAndReply() {
         SentMessage sent = messages.send(OutgoingMessage.newThread(List.of("1001"), "Pytanie", "Czy <jutro> jest sprawdzian?"));
-        SentMessage reply = messages.send(new OutgoingMessage(List.of("1001"), "Re: Zebranie", "Dziękuję", "7003"));
+        SentMessage reply = messages.send(OutgoingMessage.reply(List.of("1001"), "Re: Zebranie", "Dziękuję", "7003"));
 
         assertThat(sent.messageId()).isPositive();
         assertThat(reply.messageId()).isNull();

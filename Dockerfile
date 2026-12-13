@@ -21,10 +21,16 @@ COPY server server
 RUN ./gradlew --no-daemon --console=plain --offline :server:quarkusBuild :librus-mock:installDist -x test
 
 # Runtime base: Ubuntu security updates published after the base image was built, and no pebble
-# (an unused service manager whose bundled Go runtime trails security releases).
+# (an unused service manager whose bundled Go runtime trails security releases). BuildKit caches the upgrade by what
+# this stage says, not by what the Ubuntu archive holds, so a cached copy keeps the packages of the day it ran, and so
+# does every stage built on it. OS_UPDATES_DATE is part of what the stage says: CI and release builds pass the current
+# UTC date, so their images miss at most one day of updates. Locally, docker-compose.yml passes it on from the
+# environment (see the README); for a plain `docker build` add --build-arg OS_UPDATES_DATE=$(date -u +%F).
+# --with-new-pkgs installs an update that needs a package the image lacks; plain upgrade keeps it back and passes.
 FROM eclipse-temurin:25-jre AS runtime
+ARG OS_UPDATES_DATE
 RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
+    && apt-get upgrade -y --with-new-pkgs --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* /usr/bin/pebble \
     && useradd --system --uid 10001 jlibrus
 

@@ -125,8 +125,7 @@ public final class MessagesClient {
         root.putNull("storageId");
         root.put("category", "normal");
         if (message.replyToId() != null) {
-            // OutgoingMessage guarantees 1-18 digits, which always fit a long
-            root.put("originalMessageId", Long.parseLong(message.replyToId()));
+            root.put("originalMessageId", message.replyToId());
         }
         return root.toString();
     }
