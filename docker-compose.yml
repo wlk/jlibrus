@@ -60,7 +60,9 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:17-alpine
+    # A full minor tag: Dependabot proposes 17.x updates only for a tag like this (for 17-alpine every candidate is
+    # a major, which .github/dependabot.yml tells it to ignore).
+    image: postgres:17.12-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: jlibrus

@@ -224,7 +224,7 @@ GitHub Actions (`.github/workflows`):
 - **codeql.yml** - CodeQL security-and-quality analysis for Java and the PWA's JavaScript (push, PR, weekly).
 - **dependency-check.yml** - weekly OWASP Dependency-Check against the NVD (set the `NVD_API_KEY` secret), fails on CVSS >= 7.
 - **release.yml** - on `v*` tags publishes `librus-client` to GitHub Packages and pushes multi-arch images `ghcr.io/<owner>/jlibrus/server` and `.../librus-mock`.
-- Dependabot keeps Gradle, Actions and Docker base images current.
+- Dependabot keeps Gradle, Actions, the Dockerfile's base images and the docker-compose images (PostgreSQL within its major version, Mailpit) current.
 
 ## Security notes
 
