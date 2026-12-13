@@ -111,7 +111,7 @@ public final class ICalendarWriter {
 
     /** Octets the code point takes in UTF-8. A lone surrogate counts as one: the encoder writes it as {@code ?}. */
     private static int utf8Octets(int codePoint) {
-        if (codePoint < 0x80 || Character.isSurrogate((char) codePoint)) {
+        if (codePoint < 0x80 || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
             return 1;
         }
         if (codePoint < 0x800) {

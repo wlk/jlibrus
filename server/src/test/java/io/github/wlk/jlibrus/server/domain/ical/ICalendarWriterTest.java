@@ -1,6 +1,8 @@
 package io.github.wlk.jlibrus.server.domain.ical;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -128,6 +130,20 @@ class ICalendarWriterTest {
         assertThat(lines).hasSize(2);
         assertThat(lines[0]).hasSize(75);
         assertThat(lines[0].getBytes(StandardCharsets.UTF_8)).hasSize(75);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0x1D800, 0x1DF00, 0x2D800, 0x2DFFF, 0xFD800, 0x10DFFF})
+    void aFourOctetCharacterWhoseLowHalfLooksLikeASurrogateStillCountsFour(int codePoint) {
+        String line = "SUMMARY:" + Character.toString(codePoint).repeat(100);
+
+        String[] lines = ICalendarWriter.fold(line).split("\r\n");
+
+        // 8 octets of "SUMMARY:" and 16 characters of 4 octets; a 17th would make 76
+        assertThat(lines[0].getBytes(StandardCharsets.UTF_8).length).isEqualTo(72);
+        for (String physical : lines) {
+            assertThat(physical.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
+        }
     }
 
     @Test
