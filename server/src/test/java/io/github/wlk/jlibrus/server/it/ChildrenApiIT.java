@@ -2,6 +2,7 @@ package io.github.wlk.jlibrus.server.it;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -165,6 +166,33 @@ class ChildrenApiIT {
         }
 
         Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent + 1));
+    }
+
+    @Test
+    void replyNamesTheMessageItAnswersAndABlankIdStartsAThread() {
+        send("Re: zebranie (API)", "7003").then().statusCode(200);
+        send("Nowy wątek (API)", " ").then().statusCode(200).body("messageId", notNullValue());
+        send("Zła odpowiedź (API)", "abc").then().statusCode(400).body("error", equalTo("invalid_request"));
+        send("Odpowiedź ze znakiem (API)", "+7003").then().statusCode(400).body("error", equalTo("invalid_request"));
+
+        assertThat(MockLibrusResource.mock().state().sentMessages())
+                .filteredOn(sent -> sent.topic().endsWith("(API)"))
+                .extracting(sent -> sent.topic() + " -> " + sent.replyTo())
+                .containsExactly("Re: zebranie (API) -> 7003", "Nowy wątek (API) -> null");
+    }
+
+    @Test
+    void aNullRecipientIsABadRequest() {
+        Session.as(cookie).contentType("application/json")
+                .body("{\"recipientIds\":[null],\"topic\":\"Bez adresata\",\"text\":\"x\"}")
+                .post(OLA + "/messages")
+                .then().statusCode(400).body("error", equalTo("invalid_request"));
+    }
+
+    private Response send(String topic, String replyToId) {
+        return Session.as(cookie).contentType("application/json")
+                .body(Map.of("recipientIds", List.of("1001"), "topic", topic, "text", "Dziękuję", "replyToId", replyToId))
+                .post(OLA + "/messages");
     }
 
     @Test

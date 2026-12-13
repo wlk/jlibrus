@@ -1,13 +1,17 @@
 # jlibrus - all pieces in one compose file.
 #
 #   cp .env.example .env            # set APP_USERNAME/APP_PASSWORD and your Librus accounts
-#   docker compose up -d --build    # app + PostgreSQL + Mailpit (test SMTP inbox)
+#   OS_UPDATES_DATE=$(date -u +%F) docker compose up -d --build   # app + PostgreSQL + Mailpit (test SMTP inbox)
+#
+# OS_UPDATES_DATE makes the images take that day's Ubuntu security updates (see the Dockerfile); without it a
+# rebuild reuses the cached ones. To update, follow the README: running this again keeps the Java runtime,
+# PostgreSQL and Mailpit images already pulled.
 #
 # Demo without a real Librus account (offline mock with two fake children):
 #   APP_PASSWORD=demo LIBRUS_ENDPOINT_OVERRIDE=http://librus-mock:8090 \
 #   LIBRUS_ACCOUNT_1_LOGIN=1234567u LIBRUS_ACCOUNT_1_PASSWORD=demo \
 #   LIBRUS_ACCOUNT_2_LOGIN=7654321u LIBRUS_ACCOUNT_2_PASSWORD=demo \
-#   docker compose --profile demo up -d --build
+#   OS_UPDATES_DATE=$(date -u +%F) docker compose --profile demo up -d --build
 
 name: jlibrus
 
@@ -16,6 +20,8 @@ services:
     build:
       context: .
       target: server
+      args:
+        - OS_UPDATES_DATE
     image: jlibrus/server:local
     restart: unless-stopped
     env_file:
@@ -54,7 +60,9 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:17-alpine
+    # A full minor tag: Dependabot proposes 17.x updates only for a tag like this (for 17-alpine every candidate is
+    # a major, which .github/dependabot.yml tells it to ignore).
+    image: postgres:17.12-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: jlibrus
@@ -82,6 +90,8 @@ services:
     build:
       context: .
       target: librus-mock
+      args:
+        - OS_UPDATES_DATE
     image: jlibrus/librus-mock:local
     environment:
       MOCK_PORT: 8090

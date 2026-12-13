@@ -36,6 +36,7 @@ APP_PASSWORD=demo \
 LIBRUS_ENDPOINT_OVERRIDE=http://librus-mock:8090 \
 LIBRUS_ACCOUNT_1_LOGIN=1234567u LIBRUS_ACCOUNT_1_PASSWORD=demo \
 LIBRUS_ACCOUNT_2_LOGIN=7654321u LIBRUS_ACCOUNT_2_PASSWORD=demo \
+OS_UPDATES_DATE=$(date -u +%F) \
 docker compose --profile demo up -d --build
 ```
 
@@ -43,7 +44,8 @@ docker compose --profile demo up -d --build
 - Test inbox for e-mail summaries (Mailpit): <http://localhost:8025>.
 - The mock generates data relative to today, so new grades and events keep appearing day by day.
 
-Stop with `docker compose --profile demo down` (add `-v` to delete the data volumes).
+Stop with `APP_PASSWORD=demo docker compose --profile demo down` (add `-v` to delete the data volumes). Compose checks
+`APP_PASSWORD` on every command, `down` included.
 
 ## Connecting to the live Librus platform
 
@@ -58,8 +60,17 @@ Stop with `docker compose --profile demo down` (add `-v` to delete the data volu
    ```
 3. Start everything (app + PostgreSQL + Mailpit):
    ```bash
-   docker compose up -d --build
+   OS_UPDATES_DATE=$(date -u +%F) docker compose up -d --build
    ```
+   `OS_UPDATES_DATE` makes the images take that day's Ubuntu security updates; without it a rebuild reuses the cached ones.
+   To update later:
+   ```bash
+   git pull                                                    # new jlibrus code and image tags
+   docker compose pull --ignore-buildable                      # newer builds of the PostgreSQL and Mailpit tags
+   OS_UPDATES_DATE=$(date -u +%F) docker compose build --pull   # newer Java runtime and that day's Ubuntu updates
+   docker compose up -d
+   ```
+   Running step 3 again is not enough: it keeps the Java runtime, PostgreSQL and Mailpit images already on the machine.
 4. Open <http://localhost:8080>, log in with `APP_USERNAME`/`APP_PASSWORD`, then **Settings → Refresh data from Librus**.
 5. For real e-mail delivery set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS=REQUIRED` (or `SMTP_TLS=true`) in `.env`.
 
@@ -153,7 +164,7 @@ List<SchoolTrip> trips = child.schoolTrips();
 MessagesClient messages = child.messages();
 MessagePage inbox = messages.list(Mailbox.INBOX, 1, 20);           // listing does not mark messages read
 Message message = messages.open(Mailbox.INBOX, inbox.items().getFirst().id()); // opening does
-messages.send(new OutgoingMessage(List.of(message.senderAccountId()), "Re: " + message.topic(), "Dziękuję!",
+messages.send(OutgoingMessage.reply(List.of(message.senderAccountId()), "Re: " + message.topic(), "Dziękuję!",
         message.id()));
 ```
 
@@ -214,7 +225,7 @@ GitHub Actions (`.github/workflows`):
 - **codeql.yml** - CodeQL security-and-quality analysis for Java and the PWA's JavaScript (push, PR, weekly).
 - **dependency-check.yml** - weekly OWASP Dependency-Check against the NVD (set the `NVD_API_KEY` secret), fails on CVSS >= 7.
 - **release.yml** - on `v*` tags publishes `librus-client` to GitHub Packages and pushes multi-arch images `ghcr.io/<owner>/jlibrus/server` and `.../librus-mock`.
-- Dependabot keeps Gradle, Actions and Docker base images current.
+- Dependabot keeps Gradle, Actions, the Dockerfile's base images and the docker-compose images (PostgreSQL within its major version, Mailpit) current.
 
 ## Security notes
 
