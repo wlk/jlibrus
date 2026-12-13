@@ -91,4 +91,12 @@ class MessageTextTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    void aNullRecipientIdCountsAsBlank() {
+        assertThat(OutgoingMessage.newThread(Arrays.asList("12", null, " "), "t", "x").recipientIds())
+                .containsExactly("12");
+        assertThatThrownBy(() -> OutgoingMessage.newThread(Arrays.asList((String) null), "t", "x"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

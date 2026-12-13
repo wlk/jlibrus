@@ -138,6 +138,14 @@ class ChildrenApiIT {
                 .containsExactly("Re: zebranie (API) -> 7003", "Nowy wątek (API) -> null");
     }
 
+    @Test
+    void aNullRecipientIsABadRequest() {
+        Session.as(cookie).contentType("application/json")
+                .body("{\"recipientIds\":[null],\"topic\":\"Bez adresata\",\"text\":\"x\"}")
+                .post(OLA + "/messages")
+                .then().statusCode(400).body("error", equalTo("invalid_request"));
+    }
+
     private Response send(String topic, String replyToId) {
         return Session.as(cookie).contentType("application/json")
                 .body(Map.of("recipientIds", List.of("1001"), "topic", topic, "text", "Dziękuję", "replyToId", replyToId))

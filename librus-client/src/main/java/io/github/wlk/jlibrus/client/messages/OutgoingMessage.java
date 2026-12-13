@@ -27,9 +27,11 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
         }
     }
 
+    /** Recipient ids, trimmed and without repeats; a null or blank entry names nobody and is left out. */
     private static List<String> recipients(List<String> raw) {
         Objects.requireNonNull(raw, "recipientIds");
-        List<String> ids = raw.stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
+        List<String> ids = raw.stream().filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty())
+                .distinct().toList();
         if (ids.isEmpty() || ids.size() > MAX_RECIPIENTS) {
             throw new IllegalArgumentException("A message needs 1-" + MAX_RECIPIENTS + " recipients");
         }
