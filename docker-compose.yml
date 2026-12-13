@@ -4,7 +4,8 @@
 #   OS_UPDATES_DATE=$(date -u +%F) docker compose up -d --build   # app + PostgreSQL + Mailpit (test SMTP inbox)
 #
 # OS_UPDATES_DATE makes the images take that day's Ubuntu security updates (see the Dockerfile); without it a
-# rebuild reuses the cached ones. Run the same command again to update.
+# rebuild reuses the cached ones. To update, follow the README: running this again keeps the Java runtime,
+# PostgreSQL and Mailpit images already pulled.
 #
 # Demo without a real Librus account (offline mock with two fake children):
 #   APP_PASSWORD=demo LIBRUS_ENDPOINT_OVERRIDE=http://librus-mock:8090 \

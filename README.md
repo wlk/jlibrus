@@ -62,7 +62,14 @@ Stop with `docker compose --profile demo down` (add `-v` to delete the data volu
    OS_UPDATES_DATE=$(date -u +%F) docker compose up -d --build
    ```
    `OS_UPDATES_DATE` makes the images take that day's Ubuntu security updates; without it a rebuild reuses the cached ones.
-   Run the same command again to update.
+   To update later:
+   ```bash
+   git pull                                                    # new jlibrus code and image tags
+   docker compose pull --ignore-buildable                      # newer builds of the PostgreSQL and Mailpit tags
+   OS_UPDATES_DATE=$(date -u +%F) docker compose build --pull   # newer Java runtime and that day's Ubuntu updates
+   docker compose up -d
+   ```
+   Running step 3 again is not enough: it keeps the Java runtime, PostgreSQL and Mailpit images already on the machine.
 4. Open <http://localhost:8080>, log in with `APP_USERNAME`/`APP_PASSWORD`, then **Settings → Refresh data from Librus**.
 5. For real e-mail delivery set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS=REQUIRED` (or `SMTP_TLS=true`) in `.env`.
 
