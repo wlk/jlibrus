@@ -99,4 +99,12 @@ class MessageTextTest {
         assertThatThrownBy(() -> OutgoingMessage.newThread(Arrays.asList((String) null), "t", "x"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void aRecipientIdOfUnicodeSpacesCountsAsBlank() {
+        assertThat(OutgoingMessage.newThread(List.of("12", "　", "   "), "t", "x").recipientIds())
+                .containsExactly("12");
+        assertThat(OutgoingMessage.newThread(List.of("　12 "), "t", "x").recipientIds()).containsExactly("12");
+    }
+
 }
