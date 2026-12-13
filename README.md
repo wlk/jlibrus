@@ -44,7 +44,8 @@ docker compose --profile demo up -d --build
 - Test inbox for e-mail summaries (Mailpit): <http://localhost:8025>.
 - The mock generates data relative to today, so new grades and events keep appearing day by day.
 
-Stop with `docker compose --profile demo down` (add `-v` to delete the data volumes).
+Stop with `APP_PASSWORD=demo docker compose --profile demo down` (add `-v` to delete the data volumes). Compose checks
+`APP_PASSWORD` on every command, `down` included.
 
 ## Connecting to the live Librus platform
 
