@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 public final class MessagesClient {
 
     static final String API = "/api";
+    private static final System.Logger LOG = System.getLogger(MessagesClient.class.getName());
 
     private final SynergiaSession session;
     private final MessagesSessionOpener opener;
@@ -52,8 +53,9 @@ public final class MessagesClient {
     /**
      * Opens one message, like {@link #open(Mailbox, String)}. {@code afterRequest} runs once the request for it has
      * gone out, whatever Librus answers, because Librus may have marked it read. It does not run when the call fails
-     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached. If the open fails
-     * and so does the hook, the hook's failure is added to the open's as suppressed.
+     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached. A failure of the
+     * hook never replaces how the open ended: after a failed open it is added to that failure as suppressed, and after
+     * a successful one it is logged as a warning and the message is returned.
      */
     public Message open(Mailbox mailbox, String messageId, Runnable afterRequest) {
         Objects.requireNonNull(afterRequest, "afterRequest");
@@ -114,8 +116,9 @@ public final class MessagesClient {
      * Sends a message once, like {@link #send(OutgoingMessage)}. {@code afterRequest} runs once the message has been
      * posted, whatever Librus answers, because Librus may have stored it. It does not run when the call fails before
      * that (the login, opening the messages session, the read that proves the session works) or Librus cannot be
-     * reached. If the send fails and so does the hook, the hook's failure is added to the send's as suppressed, so
-     * "check the outbox" is never hidden.
+     * reached. A failure of the hook never replaces how the send ended, so neither a sent message nor "check the
+     * outbox" is hidden: after a failed send it is added to that failure as suppressed, and after a successful one it
+     * is logged as a warning and the {@link SentMessage} is returned.
      */
     public SentMessage send(OutgoingMessage message, Runnable afterRequest) {
         Objects.requireNonNull(afterRequest, "afterRequest");
@@ -190,8 +193,8 @@ public final class MessagesClient {
 
     /**
      * Runs a request that may act on Librus, then {@code afterRequest}, whatever Librus answered, but not when
-     * Librus was never reached. When the request failed, a failure of the hook is added to the request's as
-     * suppressed, so it cannot hide how the request ended.
+     * Librus was never reached. A failure of the hook cannot hide how the request ended: it is added to the request's
+     * failure as suppressed, or logged when the request succeeded.
      */
     private static <T> T acting(Supplier<T> request, Runnable afterRequest) {
         T result;
@@ -203,8 +206,16 @@ public final class MessagesClient {
             runAfterFailure(afterRequest, e);
             throw e;
         }
-        afterRequest.run();
+        runAfterSuccess(afterRequest);
         return result;
+    }
+
+    private static void runAfterSuccess(Runnable afterRequest) {
+        try {
+            afterRequest.run();
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "The afterRequest hook failed after Librus answered; the answer is returned", e);
+        }
     }
 
     private static void runAfterFailure(Runnable afterRequest, RuntimeException failure) {

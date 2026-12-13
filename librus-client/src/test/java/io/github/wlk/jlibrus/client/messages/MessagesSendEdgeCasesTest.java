@@ -11,7 +11,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +69,44 @@ class MessagesSendEdgeCasesTest {
             throw hookFailure;
         })).isInstanceOf(LibrusException.ServiceUnavailable.class).hasMessageContaining("outbox")
                 .hasSuppressedException(hookFailure);
+    }
+
+    @Test
+    void aFailingHookDoesNotHideASentMessage() {
+        server.on("/api/messages", Reply.json(200, "{\"data\":{\"messageId\":42}}"));
+        IllegalStateException hookFailure = new IllegalStateException("cache down");
+        List<LogRecord> logged = new CopyOnWriteArrayList<>();
+        Logger log = Logger.getLogger(MessagesClient.class.getName());
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                logged.add(logRecord);
+            }
+
+            @Override
+            public void flush() {
+                // nothing is buffered
+            }
+
+            @Override
+            public void close() {
+                // nothing to release
+            }
+        };
+        log.addHandler(handler);
+        try {
+            SentMessage sent = messages.send(message(), () -> {
+                throw hookFailure;
+            });
+
+            assertThat(sent.messageId()).isEqualTo(42L);
+            assertThat(logged).singleElement().satisfies(logRecord -> {
+                assertThat(logRecord.getLevel()).isEqualTo(Level.WARNING);
+                assertThat(logRecord.getThrown()).isSameAs(hookFailure);
+            });
+        } finally {
+            log.removeHandler(handler);
+        }
     }
 
     @Test
