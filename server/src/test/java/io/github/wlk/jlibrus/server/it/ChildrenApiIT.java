@@ -42,6 +42,14 @@ class ChildrenApiIT {
     }
 
     @Test
+    void anUnknownMailboxIsABadRequestBeforeTheChildIsLookedUp() {
+        Session.as(cookie).get("/api/children/nobody/messages/spam/1").then().statusCode(400)
+                .body("error", equalTo("invalid_request"));
+        Session.as(cookie).get("/api/children/nobody/messages?mailbox=spam").then().statusCode(400)
+                .body("error", equalTo("invalid_request"));
+    }
+
+    @Test
     void unknownChildIs404() {
         Session.as(cookie).get("/api/children/nobody/grades").then().statusCode(404);
         Session.as(cookie).get("/api/children/nobody/dashboard").then().statusCode(404);
