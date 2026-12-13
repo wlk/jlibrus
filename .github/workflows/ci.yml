@@ -166,6 +166,8 @@ jobs:
           format: sarif
           output: trivy.sarif
           severity: HIGH,CRITICAL
+          # Without this the action drops `severity` for SARIF and reports every severity.
+          limit-severities-for-sarif: true
           ignore-unfixed: true
       - name: Upload Trivy findings
         if: always() && hashFiles('trivy.sarif') != ''
