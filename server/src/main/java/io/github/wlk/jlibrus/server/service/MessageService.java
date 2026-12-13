@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Messages of one child. Lists, counts and recipients are read through the cache; opening and sending act on
- * Librus directly and change what the cached lists hold, so those are forgotten afterwards.
+ * Librus directly and change what the cached lists hold, so those are forgotten once the request has gone out.
  */
 @ApplicationScoped
 public class MessageService {
@@ -45,16 +45,12 @@ public class MessageService {
     }
 
     /**
-     * Opens a message; Librus marks it read, so cached lists and counts are refreshed, also when the answer fails:
-     * Librus may have marked it read before failing.
+     * Opens a message; Librus marks it read, so cached lists and counts are forgotten once the request has gone out,
+     * also when the answer fails: Librus may have marked it read before failing. A failure before the request (a bad
+     * id, the login) keeps them, so they can still be shown while Librus is down.
      */
     public Message open(String id, Mailbox mailbox, String messageId) {
-        MessagesClient client = messages(id);
-        try {
-            return client.open(mailbox, messageId);
-        } finally {
-            data.forgetMessages();
-        }
+        return messages(id).open(mailbox, messageId, data::forgetMessages);
     }
 
     /** The download link of an attachment; Librus links attachments by message alone. */
@@ -63,16 +59,12 @@ public class MessageService {
     }
 
     /**
-     * Sends a message or reply; the sent mailbox changes, so cached lists are refreshed, also when the send fails: an
-     * error after Librus stored the message tells the user to check the outbox, which must not be an older copy.
+     * Sends a message or reply; the sent mailbox changes, so cached lists are forgotten once the message has been
+     * posted, also when the send fails: an error after Librus stored the message tells the user to check the outbox,
+     * which must not be an older copy. A failure before the post keeps them.
      */
     public SentMessage send(String id, OutgoingMessage message) {
-        MessagesClient client = messages(id);
-        try {
-            return client.send(message);
-        } finally {
-            data.forgetMessages();
-        }
+        return messages(id).send(message, data::forgetMessages);
     }
 
     private MessagesClient messages(String id) {

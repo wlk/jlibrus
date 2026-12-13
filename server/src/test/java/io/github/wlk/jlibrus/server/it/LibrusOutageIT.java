@@ -97,4 +97,21 @@ class LibrusOutageIT {
         Session.as(cookie).get("/api/children/1234567u/grades").then().statusCode(503)
                 .header("Retry-After", equalTo("300")).body("error", startsWith("librus_unavailable"));
     }
+
+    @Test
+    void cachedMessagesOutliveASendOrOpenThatNeverReachedLibrus() {
+        String janek = "/api/children/7654321u/messages";
+        int sent = Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).extract().path("total");
+        MockLibrusResource.mock().state().setOutage(true);
+
+        Session.as(cookie).contentType("application/json")
+                .body(Map.of("recipientIds", List.of("1001"), "topic", "Wycieczka", "text", "Czy zgoda jest potrzebna?"))
+                .post(janek).then().statusCode(503);
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent));
+        Session.as(cookie).get(janek + "/inbox/abc").then().statusCode(400);
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent));
+
+        Session.as(cookie).get(janek + "/inbox/1").then().statusCode(503);
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(503);
+    }
 }
