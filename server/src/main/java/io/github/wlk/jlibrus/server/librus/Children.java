@@ -3,6 +3,7 @@ package io.github.wlk.jlibrus.server.librus;
 import io.github.wlk.jlibrus.client.Credentials;
 import io.github.wlk.jlibrus.client.LibrusAccount;
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
+import io.github.wlk.jlibrus.client.http.HttpTransport;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
@@ -10,7 +11,6 @@ import org.eclipse.microprofile.config.Config;
 import org.jboss.logging.Logger;
 
 import java.net.URI;
-import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,7 +54,7 @@ public class Children {
     private static LibrusAccount buildAccount(AccountSettings account, LibrusEndpoints endpoints, LibrusSettings settings) {
         LibrusAccount.Builder builder = LibrusAccount.builder(new Credentials(account.login(), account.password()))
                 .endpoints(endpoints)
-                .timeouts(Duration.ofSeconds(10), settings.requestTimeout());
+                .timeouts(HttpTransport.DEFAULT_CONNECT_TIMEOUT, settings.requestTimeout());
         settings.userAgent().filter(s -> !s.isBlank()).ifPresent(builder::userAgent);
         return builder.build();
     }
