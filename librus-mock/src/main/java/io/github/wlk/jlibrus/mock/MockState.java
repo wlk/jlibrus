@@ -38,6 +38,7 @@ public final class MockState {
     private final AtomicLong lastSentId = new AtomicLong(900_000L);
     private final AtomicInteger passwordLogins = new AtomicInteger();
     private volatile boolean outage;
+    private volatile boolean sendsFailAfterStoring;
     private final Set<String> switchedOff = ConcurrentHashMap.newKeySet();
 
     /** A message accepted by the mock's send endpoint. */
@@ -152,6 +153,18 @@ public final class MockState {
 
     public boolean outage() {
         return outage;
+    }
+
+    /**
+     * While on, a message that is sent is stored in the outbox and still answered 502, as when Librus keeps a message
+     * but its gateway fails before answering.
+     */
+    public void failSendsAfterStoring(boolean on) {
+        sendsFailAfterStoring = on;
+    }
+
+    boolean sendsFailAfterStoring() {
+        return sendsFailAfterStoring;
     }
 
     /** Simulates a school that switched these API resources off: they answer 403 "AccessDeny". */

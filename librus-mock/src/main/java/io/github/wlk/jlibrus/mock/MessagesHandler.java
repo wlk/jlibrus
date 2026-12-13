@@ -159,6 +159,10 @@ final class MessagesHandler {
         boolean reply = ex.path().endsWith("/reply");
         String replyTo = reply ? body.path("originalMessageId").asText(null) : null;
         long id = state.recordSent(login, recipients, topic, text, replyTo);
+        if (state.sendsFailAfterStoring()) {
+            ex.json(502, "{}");
+            return;
+        }
         ex.json(200, reply ? "{\"data\":{\"status\":\"sent\"}}" : "{\"data\":{\"messageId\":" + id + ",\"status\":\"sent\"}}");
     }
 

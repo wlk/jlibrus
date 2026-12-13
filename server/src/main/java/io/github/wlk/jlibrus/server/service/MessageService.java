@@ -44,11 +44,17 @@ public class MessageService {
         return data.recipients(id);
     }
 
-    /** Opens a message; Librus marks it read, so cached lists and counts are refreshed. */
+    /**
+     * Opens a message; Librus marks it read, so cached lists and counts are refreshed, also when the answer fails:
+     * Librus may have marked it read before failing.
+     */
     public Message open(String id, Mailbox mailbox, String messageId) {
-        Message message = messages(id).open(mailbox, messageId);
-        data.forgetMessages();
-        return message;
+        MessagesClient client = messages(id);
+        try {
+            return client.open(mailbox, messageId);
+        } finally {
+            data.forgetMessages();
+        }
     }
 
     /** The download link of an attachment; Librus links attachments by message alone. */
@@ -56,11 +62,17 @@ public class MessageService {
         return messages(id).attachmentLink(attachmentId, messageId);
     }
 
-    /** Sends a message or reply; the sent mailbox changes, so cached lists are refreshed. */
+    /**
+     * Sends a message or reply; the sent mailbox changes, so cached lists are refreshed, also when the send fails: an
+     * error after Librus stored the message tells the user to check the outbox, which must not be an older copy.
+     */
     public SentMessage send(String id, OutgoingMessage message) {
-        SentMessage sent = messages(id).send(message);
-        data.forgetMessages();
-        return sent;
+        MessagesClient client = messages(id);
+        try {
+            return client.send(message);
+        } finally {
+            data.forgetMessages();
+        }
     }
 
     private MessagesClient messages(String id) {

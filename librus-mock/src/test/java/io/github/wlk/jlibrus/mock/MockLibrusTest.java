@@ -184,6 +184,20 @@ class MockLibrusTest {
     }
 
     @Test
+    void aSendCanBeStoredAndStillAnsweredWithAnError() throws Exception {
+        browser.login("1234567u", "demo");
+        openMessages(browser);
+
+        mock.state().failSendsAfterStoring(true);
+        int failed = browser.post("/api/messages", "application/json", newMessage()).statusCode();
+        mock.state().failSendsAfterStoring(false);
+
+        assertThat(failed).isEqualTo(502);
+        assertThat(json(browser.get("/api/outbox/messages")).path("total").asInt()).isEqualTo(1);
+        assertThat(browser.post("/api/messages", "application/json", newMessage()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void anExpiredMessagesSessionIsRefusedUntilTheModuleIsOpenedAgain() {
         browser.login("1234567u", "demo");
         openMessages(browser);

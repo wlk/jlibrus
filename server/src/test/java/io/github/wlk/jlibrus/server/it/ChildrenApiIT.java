@@ -142,6 +142,23 @@ class ChildrenApiIT {
     }
 
     @Test
+    void aSendThatEndsUnclearStillRefreshesTheOutboxTheUserIsToldToCheck() {
+        String janek = "/api/children/7654321u/messages";
+        int sent = Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).extract().path("total");
+
+        MockLibrusResource.mock().state().failSendsAfterStoring(true);
+        try {
+            Session.as(cookie).contentType("application/json")
+                    .body(Map.of("recipientIds", List.of("1001"), "topic", "Wycieczka", "text", "Czy zgoda jest potrzebna?"))
+                    .post(janek).then().statusCode(503);
+        } finally {
+            MockLibrusResource.mock().state().failSendsAfterStoring(false);
+        }
+
+        Session.as(cookie).get(janek + "?mailbox=outbox").then().statusCode(200).body("total", equalTo(sent + 1));
+    }
+
+    @Test
     void refreshFillsTheTimeline() {
         Session.as(cookie).post("/api/refresh").then().statusCode(200).body("error", hasItem((Object) null));
 
