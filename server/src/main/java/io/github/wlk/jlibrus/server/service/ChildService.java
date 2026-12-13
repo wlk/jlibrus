@@ -1,5 +1,6 @@
 package io.github.wlk.jlibrus.server.service;
 
+import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
@@ -93,7 +94,7 @@ public class ChildService {
     }
 
     public Dashboard dashboard(String id) {
-        return dashboard(id, context.now());
+        return dashboard(children.known(id), context.now());
     }
 
     /**
@@ -134,8 +135,18 @@ public class ChildService {
         if (!context.modules().has(LibrusModule.MESSAGES)) {
             return null;
         }
-        return LibrusFallback.read(LOG, "Cannot read unread messages of " + id,
-                () -> data.unreadCounts(id).getOrDefault("inbox", 0), e -> null, e -> null);
+        return LibrusFallback.read(LOG, "Cannot read unread messages of " + id, () -> inboxUnread(id),
+                e -> null, e -> null);
+    }
+
+    /** An account without the messages module has no count. That does not go away, so it is no warning (as in sync). */
+    private Integer inboxUnread(String id) {
+        try {
+            return data.unreadCounts(id).getOrDefault("inbox", 0);
+        } catch (LibrusException.ModuleUnavailable e) {
+            LOG.debugf("Messages of %s unavailable: %s", id, e.getMessage());
+            return null;
+        }
     }
 
     /** Lessons of the week containing {@code day}. */

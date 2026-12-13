@@ -34,6 +34,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -133,6 +136,39 @@ class ChildServiceTest {
         Dashboard dashboard = serverFails.dashboard("1111111u");
         assertThat(dashboard.unreadMessages()).isNull();
         assertThat(dashboard.lessons()).isNotEmpty();
+    }
+
+    @Test
+    void anAccountWithoutMessagesShowsNoUnreadCountAndDoesNotWarnOnEveryView() {
+        ChildService service = new ChildService(children, readable(new LibrusException.ModuleUnavailable(
+                "The messages module is not enabled for this account")), noTimeline(), at("2026-11-23T08:00:00Z"));
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                if (logRecord.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(logRecord);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger log = java.util.logging.Logger.getLogger(ChildService.class.getName());
+        log.addHandler(capture);
+        try {
+            assertThat(service.dashboard("1111111u").unreadMessages()).isNull();
+            assertThat(service.dashboard("1111111u").unreadMessages()).isNull();
+        } finally {
+            log.removeHandler(capture);
+        }
+
+        assertThat(warnings).isEmpty();
     }
 
     @Test

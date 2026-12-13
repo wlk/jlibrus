@@ -44,6 +44,7 @@ class ChildrenApiIT {
     @Test
     void unknownChildIs404() {
         Session.as(cookie).get("/api/children/nobody/grades").then().statusCode(404);
+        Session.as(cookie).get("/api/children/nobody/dashboard").then().statusCode(404);
     }
 
     @Test

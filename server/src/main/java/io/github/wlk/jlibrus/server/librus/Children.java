@@ -63,12 +63,24 @@ public class Children {
         return List.copyOf(accounts.keySet());
     }
 
+    /**
+     * The configured id equal to a requested {@code childId}. A request names its child here, once: only a configured
+     * id goes on (into reads, logs and messages), and an unknown one is not found.
+     */
+    public String known(String childId) {
+        return accounts.keySet().stream().filter(id -> id.equals(childId)).findFirst().orElseThrow(Children::unknown);
+    }
+
     public LibrusAccount account(String childId) {
         LibrusAccount account = accounts.get(childId);
         if (account == null) {
-            throw new NotFoundException("Unknown child");
+            throw unknown();
         }
         return account;
+    }
+
+    private static NotFoundException unknown() {
+        return new NotFoundException("Unknown child");
     }
 
     public Optional<String> label(String childId) {

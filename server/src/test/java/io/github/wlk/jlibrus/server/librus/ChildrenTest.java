@@ -32,6 +32,15 @@ class ChildrenTest {
     }
 
     @Test
+    void aRequestedChildIsTheConfiguredOneAndAnUnknownChildIsNotFound() {
+        String requested = new String("1111111u".toCharArray());
+
+        assertThat(children.known(requested)).isEqualTo("1111111u").isSameAs(children.ids().get(1));
+        assertThatThrownBy(() -> children.known("0000000u")).isInstanceOf(NotFoundException.class)
+                .hasMessage("Unknown child");
+    }
+
+    @Test
     void noAccountsConfiguredMeansNoChildren() {
         assertThat(new Children(List.of(), new OfflineSettings()).ids()).isEmpty();
     }
