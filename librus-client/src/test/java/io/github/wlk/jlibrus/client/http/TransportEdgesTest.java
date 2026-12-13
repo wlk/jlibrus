@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.client.http;
 
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
+import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.ScriptedServer;
 import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
 import io.github.wlk.jlibrus.client.messages.OutgoingMessage;
@@ -8,6 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.util.Collections;
@@ -42,6 +46,19 @@ class TransportEdgesTest {
         assertThat(result(200, " \n[1]", false).looksLikeJson()).isTrue();
         assertThat(result(200, "\t{\"a\":1}", false).looksLikeJson()).isTrue();
         assertThat(result(200, "<html>", false).looksLikeJson()).isFalse();
+    }
+
+    @Test
+    void aRefusedConnectionMeansLibrusWasNeverReached() throws IOException {
+        URI closed;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = URI.create("http://localhost:" + socket.getLocalPort() + "/x");
+        }
+
+        assertThatThrownBy(() -> HttpTransport.withDefaults().getJson(closed))
+                .isInstanceOf(LibrusException.Unreachable.class)
+                .isInstanceOf(LibrusException.ServiceUnavailable.class)
+                .hasMessageContaining("ConnectException");
     }
 
     @Test

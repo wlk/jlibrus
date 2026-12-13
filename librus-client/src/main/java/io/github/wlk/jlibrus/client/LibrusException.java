@@ -26,12 +26,22 @@ public class LibrusException extends RuntimeException {
     }
 
     /** Maintenance, outage, or an unexpected non-JSON page. Retry later. */
-    public static final class ServiceUnavailable extends LibrusException {
+    public static class ServiceUnavailable extends LibrusException {
         public ServiceUnavailable(String message) {
             super(message);
         }
 
         public ServiceUnavailable(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * Librus could not be reached at all: the connection failed or timed out before any request was sent, so Librus
+     * cannot have acted on it. Retry later.
+     */
+    public static final class Unreachable extends ServiceUnavailable {
+        public Unreachable(String message, Throwable cause) {
             super(message, cause);
         }
     }

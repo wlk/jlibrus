@@ -3,10 +3,12 @@ package io.github.wlk.jlibrus.client.http;
 import io.github.wlk.jlibrus.client.LibrusException;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -141,13 +143,18 @@ public final class HttpTransport {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             return new HttpResult(request.uri(), response.statusCode(), response.headers(), response.body());
+        } catch (ConnectException | HttpConnectTimeoutException e) {
+            throw new LibrusException.Unreachable(unreachable(request, e), e);
         } catch (IOException e) {
-            throw new LibrusException.ServiceUnavailable(
-                    "Cannot reach " + request.uri().getHost() + ": " + e.getClass().getSimpleName(), e);
+            throw new LibrusException.ServiceUnavailable(unreachable(request, e), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new LibrusException.ServiceUnavailable("Interrupted while calling " + request.uri().getHost(), e);
         }
+    }
+
+    private static String unreachable(HttpRequest request, IOException e) {
+        return "Cannot reach " + request.uri().getHost() + ": " + e.getClass().getSimpleName();
     }
 
     private static String encode(String value) {
