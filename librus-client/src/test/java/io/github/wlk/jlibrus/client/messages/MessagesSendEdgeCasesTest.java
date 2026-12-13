@@ -56,6 +56,24 @@ class MessagesSendEdgeCasesTest {
     }
 
     @Test
+    void aFailingHookDoesNotHideHowTheSendEnded() {
+        server.on("/api/messages", Reply.json(502, "{}"));
+        IllegalStateException hookFailure = new IllegalStateException("cache down");
+
+        assertThatThrownBy(() -> messages.send(message(), () -> {
+            throw hookFailure;
+        })).isInstanceOf(LibrusException.ServiceUnavailable.class).hasMessageContaining("outbox")
+                .hasSuppressedException(hookFailure);
+    }
+
+    @Test
+    void aNullHookIsRefusedBeforeAnyRequest() {
+        assertThatThrownBy(() -> messages.send(message(), null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", null)).isInstanceOf(NullPointerException.class);
+        assertThat(server.seen()).isEmpty();
+    }
+
+    @Test
     void aSendThatFailsBeforePostingNeverRunsTheHook() {
         AtomicInteger runs = new AtomicInteger();
         server.on("/api/me", Reply.json(503, "{}"));

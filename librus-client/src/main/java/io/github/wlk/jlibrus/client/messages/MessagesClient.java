@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -51,9 +52,11 @@ public final class MessagesClient {
     /**
      * Opens one message, like {@link #open(Mailbox, String)}. {@code afterRequest} runs once the request for it has
      * gone out, whatever Librus answers, because Librus may have marked it read. It does not run when the call fails
-     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached.
+     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached. If the open fails
+     * and so does the hook, the hook's failure is added to the open's as suppressed.
      */
     public Message open(Mailbox mailbox, String messageId, Runnable afterRequest) {
+        Objects.requireNonNull(afterRequest, "afterRequest");
         requireNumeric(messageId);
         return MessageParser.message(read("/" + mailbox.path() + "/messages/" + messageId, afterRequest), mailbox);
     }
@@ -111,9 +114,11 @@ public final class MessagesClient {
      * Sends a message once, like {@link #send(OutgoingMessage)}. {@code afterRequest} runs once the message has been
      * posted, whatever Librus answers, because Librus may have stored it. It does not run when the call fails before
      * that (the login, opening the messages session, the read that proves the session works) or Librus cannot be
-     * reached.
+     * reached. If the send fails and so does the hook, the hook's failure is added to the send's as suppressed, so
+     * "check the outbox" is never hidden.
      */
     public SentMessage send(OutgoingMessage message, Runnable afterRequest) {
+        Objects.requireNonNull(afterRequest, "afterRequest");
         return session.exclusive(() -> sendOnce(message, afterRequest));
     }
 
@@ -185,7 +190,8 @@ public final class MessagesClient {
 
     /**
      * Runs a request that may act on Librus, then {@code afterRequest}, whatever Librus answered, but not when
-     * Librus was never reached.
+     * Librus was never reached. When the request failed, a failure of the hook is added to the request's as
+     * suppressed, so it cannot hide how the request ended.
      */
     private static <T> T acting(Supplier<T> request, Runnable afterRequest) {
         T result;
@@ -194,11 +200,19 @@ public final class MessagesClient {
         } catch (LibrusException.Unreachable e) {
             throw e;
         } catch (RuntimeException e) {
-            afterRequest.run();
+            runAfterFailure(afterRequest, e);
             throw e;
         }
         afterRequest.run();
         return result;
+    }
+
+    private static void runAfterFailure(Runnable afterRequest, RuntimeException failure) {
+        try {
+            afterRequest.run();
+        } catch (RuntimeException e) {
+            failure.addSuppressed(e);
+        }
     }
 
     /** A "no access" page right after the messages session died usually means Synergia died too. */
