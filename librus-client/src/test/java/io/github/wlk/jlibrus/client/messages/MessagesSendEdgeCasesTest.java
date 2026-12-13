@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +41,29 @@ class MessagesSendEdgeCasesTest {
 
     private static OutgoingMessage message() {
         return OutgoingMessage.newThread(List.of("11"), "Temat", "Treść");
+    }
+
+    @Test
+    void theAfterRequestHookRunsOnceTheMessageIsPostedWhateverLibrusAnswers() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/messages", Reply.html(200, ""));
+
+        messages.send(message(), runs::incrementAndGet);
+        server.on("/api/messages", Reply.json(502, "{}"));
+        assertThatThrownBy(() -> messages.send(message(), runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(runs).hasValue(2);
+    }
+
+    @Test
+    void aSendThatFailsBeforePostingNeverRunsTheHook() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/me", Reply.json(503, "{}"));
+
+        assertThatThrownBy(() -> messages.send(message(), runs::incrementAndGet))
+                .isInstanceOf(LibrusException.ServiceUnavailable.class);
+        assertThat(runs).hasValue(0);
+        assertThat(server.count("/api/messages")).isZero();
     }
 
     @Test

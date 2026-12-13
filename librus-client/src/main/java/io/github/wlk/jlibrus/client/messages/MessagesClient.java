@@ -44,8 +44,17 @@ public final class MessagesClient {
 
     /** Opens one message. <strong>Librus marks it read.</strong> */
     public Message open(Mailbox mailbox, String messageId) {
+        return open(mailbox, messageId, MessagesClient::nothing);
+    }
+
+    /**
+     * Opens one message, like {@link #open(Mailbox, String)}. {@code afterRequest} runs once the request for it has
+     * gone out, whatever Librus answers, because Librus may have marked it read; it does not run when the call fails
+     * before that (a bad id, the login, opening the messages session).
+     */
+    public Message open(Mailbox mailbox, String messageId, Runnable afterRequest) {
         requireNumeric(messageId);
-        return MessageParser.message(read("/" + mailbox.path() + "/messages/" + messageId), mailbox);
+        return MessageParser.message(read("/" + mailbox.path() + "/messages/" + messageId, afterRequest), mailbox);
     }
 
     public Map<String, Integer> unreadCounts() {
@@ -94,13 +103,30 @@ public final class MessagesClient {
      * caller should check the outbox before trying again.
      */
     public SentMessage send(OutgoingMessage message) {
-        return session.exclusive(() -> sendOnce(message));
+        return send(message, MessagesClient::nothing);
     }
 
-    private SentMessage sendOnce(OutgoingMessage message) {
+    /**
+     * Sends a message once, like {@link #send(OutgoingMessage)}. {@code afterRequest} runs once the message has been
+     * posted, whatever Librus answers, because Librus may have stored it; it does not run when the call fails before
+     * that (the login, opening the messages session, the read that proves the session works).
+     */
+    public SentMessage send(OutgoingMessage message, Runnable afterRequest) {
+        return session.exclusive(() -> sendOnce(message, afterRequest));
+    }
+
+    private SentMessage sendOnce(OutgoingMessage message, Runnable afterRequest) {
         read("/me");
         String path = message.replyToId() == null ? "/messages" : "/messages/reply";
-        HttpResult result = session.http().sendJson("POST", uri(path), body(message));
+        String body = body(message);
+        try {
+            return sent(session.http().sendJson("POST", uri(path), body));
+        } finally {
+            afterRequest.run();
+        }
+    }
+
+    private SentMessage sent(HttpResult result) {
         if (result.isClientError()) {
             throw new LibrusException.ProtocolError("Librus refused the message (HTTP " + result.status()
                     + "); it was not sent");
@@ -132,22 +158,30 @@ public final class MessagesClient {
     }
 
     private JsonNode read(String path) {
-        return session.exclusive(() -> readWithRecovery(path));
+        return read(path, MessagesClient::nothing);
     }
 
-    private JsonNode readWithRecovery(String path) {
+    private JsonNode read(String path, Runnable afterRequest) {
+        return session.exclusive(() -> readWithRecovery(path, afterRequest));
+    }
+
+    private JsonNode readWithRecovery(String path, Runnable afterRequest) {
         int generation = session.ensureLoggedIn();
         opener.ensureOpen();
-        HttpResult result = get(path);
-        if (needsNewSession(result)) {
-            result = reopenAndRetry(path);
+        try {
+            HttpResult result = get(path);
+            if (needsNewSession(result)) {
+                result = reopenAndRetry(path);
+            }
+            if (result == null || needsNewSession(result)) {
+                session.relogin(generation);
+                opener.reopen();
+                result = get(path);
+            }
+            return classify(path, result);
+        } finally {
+            afterRequest.run();
         }
-        if (result == null || needsNewSession(result)) {
-            session.relogin(generation);
-            opener.reopen();
-            result = get(path);
-        }
-        return classify(path, result);
     }
 
     /** A "no access" page right after the messages session died usually means Synergia died too. */
@@ -202,6 +236,11 @@ public final class MessagesClient {
     /** A blank answer (some successful calls return no body) parses as missing, which every parser reads as empty. */
     private JsonNode parse(String body) {
         return Json.parse(json, body, e -> new LibrusException.ProtocolError("Malformed JSON from the messages module", e));
+    }
+
+    /** The hook of the calls that do not take one. */
+    private static void nothing() {
+        // nothing to do once the request has gone out
     }
 
     private static void requireNumeric(String id) {
