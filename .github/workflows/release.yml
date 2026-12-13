@@ -42,9 +42,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.target }}
+          # latest comes from the default flavor latest=auto: on release tags only, never on pre-releases (v1.0.0-rc.1).
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=latest
       # Released images carry the Ubuntu security updates of release day (OS_UPDATES_DATE in the Dockerfile).
       - id: os-updates
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
