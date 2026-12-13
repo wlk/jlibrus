@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -49,8 +50,8 @@ public final class MessagesClient {
 
     /**
      * Opens one message, like {@link #open(Mailbox, String)}. {@code afterRequest} runs once the request for it has
-     * gone out, whatever Librus answers, because Librus may have marked it read; it does not run when the call fails
-     * before that (a bad id, the login, opening the messages session).
+     * gone out, whatever Librus answers, because Librus may have marked it read. It does not run when the call fails
+     * before that (a bad id, the login, opening the messages session) or Librus cannot be reached.
      */
     public Message open(Mailbox mailbox, String messageId, Runnable afterRequest) {
         requireNumeric(messageId);
@@ -108,8 +109,9 @@ public final class MessagesClient {
 
     /**
      * Sends a message once, like {@link #send(OutgoingMessage)}. {@code afterRequest} runs once the message has been
-     * posted, whatever Librus answers, because Librus may have stored it; it does not run when the call fails before
-     * that (the login, opening the messages session, the read that proves the session works).
+     * posted, whatever Librus answers, because Librus may have stored it. It does not run when the call fails before
+     * that (the login, opening the messages session, the read that proves the session works) or Librus cannot be
+     * reached.
      */
     public SentMessage send(OutgoingMessage message, Runnable afterRequest) {
         return session.exclusive(() -> sendOnce(message, afterRequest));
@@ -119,11 +121,7 @@ public final class MessagesClient {
         read("/me");
         String path = message.replyToId() == null ? "/messages" : "/messages/reply";
         String body = body(message);
-        try {
-            return sent(session.http().sendJson("POST", uri(path), body));
-        } finally {
-            afterRequest.run();
-        }
+        return acting(() -> sent(session.http().sendJson("POST", uri(path), body)), afterRequest);
     }
 
     private SentMessage sent(HttpResult result) {
@@ -168,20 +166,39 @@ public final class MessagesClient {
     private JsonNode readWithRecovery(String path, Runnable afterRequest) {
         int generation = session.ensureLoggedIn();
         opener.ensureOpen();
-        try {
-            HttpResult result = get(path);
-            if (needsNewSession(result)) {
-                result = reopenAndRetry(path);
-            }
-            if (result == null || needsNewSession(result)) {
-                session.relogin(generation);
-                opener.reopen();
-                result = get(path);
-            }
-            return classify(path, result);
-        } finally {
-            afterRequest.run();
+        return acting(() -> classify(path, fetch(path, generation)), afterRequest);
+    }
+
+    /** Asks for the path; a refusal reopens the messages session, and if need be logs in again, before asking again. */
+    private HttpResult fetch(String path, int generation) {
+        HttpResult result = get(path);
+        if (needsNewSession(result)) {
+            result = reopenAndRetry(path);
         }
+        if (result == null || needsNewSession(result)) {
+            session.relogin(generation);
+            opener.reopen();
+            result = get(path);
+        }
+        return result;
+    }
+
+    /**
+     * Runs a request that may act on Librus, then {@code afterRequest}, whatever Librus answered, but not when
+     * Librus was never reached.
+     */
+    private static <T> T acting(Supplier<T> request, Runnable afterRequest) {
+        T result;
+        try {
+            result = request.get();
+        } catch (LibrusException.Unreachable e) {
+            throw e;
+        } catch (RuntimeException e) {
+            afterRequest.run();
+            throw e;
+        }
+        afterRequest.run();
+        return result;
     }
 
     /** A "no access" page right after the messages session died usually means Synergia died too. */

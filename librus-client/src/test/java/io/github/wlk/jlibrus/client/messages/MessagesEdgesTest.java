@@ -53,6 +53,18 @@ class MessagesEdgesTest {
     }
 
     @Test
+    void anOpenThatCannotReachLibrusNeverRunsTheHook() {
+        AtomicInteger runs = new AtomicInteger();
+        server.on("/api/inbox/unreadMessagesCount", Reply.json(200, "{\"data\":{}}"));
+        messages.unreadCounts();
+        server.close();
+
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "7", runs::incrementAndGet))
+                .isInstanceOf(LibrusException.Unreachable.class);
+        assertThat(runs).hasValue(0);
+    }
+
+    @Test
     void anOpenThatFailsBeforeAskingForTheMessageNeverRunsTheHook() {
         AtomicInteger runs = new AtomicInteger();
         assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "x", runs::incrementAndGet))
