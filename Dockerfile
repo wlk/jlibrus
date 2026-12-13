@@ -24,7 +24,8 @@ RUN ./gradlew --no-daemon --console=plain --offline :server:quarkusBuild :librus
 # (an unused service manager whose bundled Go runtime trails security releases). BuildKit caches the upgrade by what
 # this stage says, not by what the Ubuntu archive holds, so a cached copy keeps the packages of the day it ran, and so
 # does every stage built on it. OS_UPDATES_DATE is part of what the stage says: CI and release builds pass the current
-# UTC date, so their images miss at most one day of updates. Locally: --build-arg OS_UPDATES_DATE=$(date -u +%F).
+# UTC date, so their images miss at most one day of updates. Locally, docker-compose.yml passes it on from the
+# environment (see the README); for a plain `docker build` add --build-arg OS_UPDATES_DATE=$(date -u +%F).
 FROM eclipse-temurin:25-jre AS runtime
 ARG OS_UPDATES_DATE
 RUN apt-get update \

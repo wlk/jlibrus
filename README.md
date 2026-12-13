@@ -36,6 +36,7 @@ APP_PASSWORD=demo \
 LIBRUS_ENDPOINT_OVERRIDE=http://librus-mock:8090 \
 LIBRUS_ACCOUNT_1_LOGIN=1234567u LIBRUS_ACCOUNT_1_PASSWORD=demo \
 LIBRUS_ACCOUNT_2_LOGIN=7654321u LIBRUS_ACCOUNT_2_PASSWORD=demo \
+OS_UPDATES_DATE=$(date -u +%F) \
 docker compose --profile demo up -d --build
 ```
 
@@ -58,8 +59,10 @@ Stop with `docker compose --profile demo down` (add `-v` to delete the data volu
    ```
 3. Start everything (app + PostgreSQL + Mailpit):
    ```bash
-   docker compose up -d --build
+   OS_UPDATES_DATE=$(date -u +%F) docker compose up -d --build
    ```
+   `OS_UPDATES_DATE` makes the images take that day's Ubuntu security updates; without it a rebuild reuses the cached ones.
+   Run the same command again to update.
 4. Open <http://localhost:8080>, log in with `APP_USERNAME`/`APP_PASSWORD`, then **Settings → Refresh data from Librus**.
 5. For real e-mail delivery set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS=REQUIRED` (or `SMTP_TLS=true`) in `.env`.
 
