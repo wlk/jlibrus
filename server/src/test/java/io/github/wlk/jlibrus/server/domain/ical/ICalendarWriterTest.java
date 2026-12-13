@@ -121,9 +121,10 @@ class ICalendarWriterTest {
         assertThat(folded.replace("\r\n ", "")).isEqualTo(broken);
     }
 
-    @Test
-    void aLoneSurrogateCountsAsTheOneOctetItIsWrittenAs() {
-        String broken = "SUMMARY:" + "\uD800".repeat(100);
+    @ParameterizedTest
+    @ValueSource(chars = {'\uD800', '\uDBFF', '\uDC00', '\uDFFF'})
+    void aLoneSurrogateCountsAsTheOneOctetItIsWrittenAs(char surrogate) {
+        String broken = "SUMMARY:" + String.valueOf(surrogate).repeat(100);
 
         String[] lines = ICalendarWriter.fold(broken).split("\r\n");
 
