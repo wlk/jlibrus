@@ -9,8 +9,8 @@ import java.util.Objects;
  * A message to send, validated on construction.
  *
  * @param recipientIds account ids from {@link Recipient#accountId()} or {@link Message#senderAccountId()}
- * @param replyToId    number of the message being answered, or {@code null} for a new thread; {@link #reply} reads
- *                     it from a {@link Message#id()}
+ * @param replyToId    number of the message being answered (at most 18 digits, like a {@link Message#id()}), or
+ *                     {@code null} for a new thread; {@link #reply} reads it from a {@link Message#id()}
  */
 public record OutgoingMessage(List<String> recipientIds, String topic, String text, Long replyToId) {
 
@@ -22,8 +22,8 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
         recipientIds = recipients(recipientIds);
         topic = bounded(topic, MAX_TOPIC_LENGTH, "Topic");
         text = bounded(text, MAX_TEXT_LENGTH, "Text");
-        if (replyToId != null && replyToId < 0) {
-            throw new IllegalArgumentException("replyToId must not be negative");
+        if (replyToId != null) {
+            requireMessageId(replyToId.toString());
         }
     }
 
@@ -57,15 +57,22 @@ public record OutgoingMessage(List<String> recipientIds, String topic, String te
     }
 
     /**
-     * The number of a message id as {@link Identifiers#isNumericId} accepts it (1-18 ASCII digits, which always fit a
-     * long).
+     * The number of a message id.
      *
-     * @throws IllegalArgumentException for anything else
+     * @throws IllegalArgumentException unless {@link #requireMessageId} accepts the id
      */
     private static long messageNumber(String id) throws IllegalArgumentException {
+        requireMessageId(id);
+        return Long.parseLong(id);
+    }
+
+    /**
+     * The one rule for the message a reply answers, whether its id arrives as text or as a number: a message id as
+     * {@link Identifiers#isNumericId} accepts it (1-18 ASCII digits, which always fit a long).
+     */
+    private static void requireMessageId(String id) {
         if (!Identifiers.isNumericId(id)) {
             throw new IllegalArgumentException("replyToId must be numeric");
         }
-        return Long.parseLong(id);
     }
 }

@@ -76,15 +76,19 @@ class MessageTextTest {
     void replyIdIsTheNumberOfAMessage() {
         assertThat(OutgoingMessage.newThread(List.of("1"), "t", "x").replyToId()).isNull();
         assertThat(new OutgoingMessage(List.of("1"), "t", "x", 0L).replyToId()).isZero();
+        assertThat(new OutgoingMessage(List.of("1"), "t", "x", 999_999_999_999_999_999L).replyToId())
+                .isEqualTo(999_999_999_999_999_999L);
         assertThat(OutgoingMessage.reply(List.of("1"), "t", "x", "123456789012345678").replyToId())
                 .isEqualTo(123_456_789_012_345_678L);
 
         for (String notAMessage : new String[] {"abc", "", " 7", "12.5", "-5", "+5", "٣", "1234567890123456789",
                 "99999999999999999999", null}) {
-            assertThatThrownBy(() -> OutgoingMessage.reply(List.of("1"), "t", "x", notAMessage))
-                    .as(String.valueOf(notAMessage)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> OutgoingMessage.reply(List.of("1"), "t", "x", notAMessage), "%s", notAMessage)
+                    .isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> new OutgoingMessage(List.of("1"), "t", "x", -1L))
-                .isInstanceOf(IllegalArgumentException.class);
+        for (long notAMessage : new long[] {-1L, 1_000_000_000_000_000_000L, Long.MAX_VALUE, Long.MIN_VALUE}) {
+            assertThatThrownBy(() -> new OutgoingMessage(List.of("1"), "t", "x", notAMessage), "%s", notAMessage)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }
