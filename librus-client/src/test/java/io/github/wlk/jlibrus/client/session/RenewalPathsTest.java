@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -220,6 +221,54 @@ class RenewalPathsTest {
         assertThat(server.count("/gateway/api/2.0/Auth/Subjects")).isZero();
         assertThat(server.count("/gateway/api/2.0/Auth/UserInfo/LID-OWN")).isEqualTo(lookups);
         assertThat(server.count("/gateway/api/2.0/Auth/DescriptiveGradingSystem/PartialGrades/Student/LID-OWN")).isEqualTo(2);
+    }
+
+    @Test
+    void aStudentIdentifierLookupRefusedOnceIsMadeAgainOnTheNextRead() {
+        String partialGrades = "/gateway/api/2.0/Auth/DescriptiveGradingSystem/PartialGrades/Student/";
+        AtomicBoolean refused = new AtomicBoolean(true);
+        loginWithRefreshingTokens()
+                .on("/gateway/api/2.0/DescriptiveGrades", Reply.json(200, "{\"Grades\":[]}"))
+                .on("/gateway/api/2.0/Auth/TokenInfo", s -> refused.get() ? Reply.json(403, "{}")
+                        : Reply.json(200, "{\"UserIdentifier\":\"LID-OWN\"}"))
+                .on("/gateway/api/2.0/Auth/UserInfo/LID-OWN",
+                        Reply.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"KID\"}"))
+                .on(partialGrades + "KID", Reply.json(200, "{\"data\":[]}"));
+        LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
+                .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+
+        assertThat(account.descriptiveGrades()).isEmpty();
+        assertThat(server.count(partialGrades + "KID")).isZero();
+        refused.set(false);
+        account.descriptiveGrades();
+        account.descriptiveGrades();
+
+        assertThat(server.count(partialGrades + "KID")).isEqualTo(2);
+    }
+
+    @Test
+    void aChildLookupRefusedOnceDoesNotLeaveTheParentsIdentifierInItsPlace() {
+        String partialGrades = "/gateway/api/2.0/Auth/DescriptiveGradingSystem/PartialGrades/Student/";
+        AtomicBoolean refused = new AtomicBoolean(true);
+        loginWithRefreshingTokens()
+                .on("/gateway/api/2.0/DescriptiveGrades", Reply.json(200, "{\"Grades\":[]}"))
+                .on("/gateway/api/2.0/Auth/TokenInfo", Reply.json(200, "{\"UserIdentifier\":\"LID-OWN\"}"))
+                .on("/gateway/api/2.0/Auth/UserInfo/LID-OWN", s -> refused.get() ? Reply.json(403, "{}")
+                        : Reply.json(200, "{\"IdentifierOfStudentAssignedWithUser\":\"KID\"}"))
+                .on(partialGrades + "LID-OWN", Reply.json(200, "{\"data\":[]}"))
+                .on(partialGrades + "KID", Reply.json(200, "{\"data\":[]}"));
+        LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
+                .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+
+        account.descriptiveGrades();
+        refused.set(false);
+        long userInfoReads = server.count("/gateway/api/2.0/Auth/UserInfo/LID-OWN");
+        account.descriptiveGrades();
+        account.descriptiveGrades();
+
+        assertThat(server.count(partialGrades + "KID")).isEqualTo(2);
+        assertThat(server.count("/gateway/api/2.0/Auth/UserInfo/LID-OWN")).as("an answered lookup is kept")
+                .isEqualTo(userInfoReads + 1);
     }
 
     @Test
