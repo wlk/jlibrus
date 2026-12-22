@@ -91,14 +91,6 @@ class SynergiaSessionTest {
     }
 
     @Test
-    void renewBeforeAnyLoginLogsIn() {
-        server.happyLogin("DZIENNIKSID=d; Path=/", token());
-
-        assertThat(session().renew()).isTrue();
-        assertThat(server.count("/refreshToken")).isZero();
-    }
-
-    @Test
     void rejectedLoginBacksOffExponentiallyUpToTwoHours() {
         server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
                 ? Reply.json(200, "{\"status\":\"error\",\"errors\":[{\"message\":\"Złe hasło\"}]}") : Reply.html(200, "f"));

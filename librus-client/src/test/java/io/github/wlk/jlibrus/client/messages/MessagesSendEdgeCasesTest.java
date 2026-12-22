@@ -169,7 +169,6 @@ class MessagesSendEdgeCasesTest {
         assertThat(json.path("originalMessageId").asLong()).isEqualTo(42L);
         assertThat(json.path("category").asText()).isEqualTo("normal");
         assertThat(json.path("storageId").isNull()).isTrue();
-        assertThat(json.has("originalMessageId")).isTrue();
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(messages.body(message())).has("originalMessageId")).isFalse();
     }

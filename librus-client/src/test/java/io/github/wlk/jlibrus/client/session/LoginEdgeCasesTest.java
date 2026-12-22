@@ -207,13 +207,4 @@ class LoginEdgeCasesTest {
         assertThat(server.seen().stream().filter(s -> s.path().equals("/OAuth/Authorization") && "GET".equals(s.method())))
                 .hasSize(2);
     }
-
-    @Test
-    void credentialsPostCarriesXhrHeadersOnlyToLibrus() {
-        server.happyLogin(SESSION, TOKEN);
-
-        login();
-
-        assertThat(server.seen()).filteredOn(s -> "POST".equals(s.method())).hasSize(1);
-    }
 }

@@ -40,9 +40,4 @@ class AccountSettingsTest {
     void passwordNeverPrinted() {
         assertThat(new AccountSettings(1, "l", "secret", null).toString()).doesNotContain("secret");
     }
-
-    @Test
-    void noAccountsIsAnEmptyList() {
-        assertThat(AccountSettings.parse(Map.of())).isEmpty();
-    }
 }

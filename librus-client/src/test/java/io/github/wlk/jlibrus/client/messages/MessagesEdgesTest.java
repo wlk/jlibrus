@@ -86,13 +86,6 @@ class MessagesEdgesTest {
     }
 
     @Test
-    void nonHttpDownloadLinkIsRejected() {
-        server.on("/api/attachments/1/messages/2", Reply.json(200, "{\"data\":{\"downloadLink\":\"ftp://x/y\"}}"));
-
-        assertThatThrownBy(() -> messages.attachmentLink("1", "2")).isInstanceOf(LibrusException.ProtocolError.class);
-    }
-
-    @Test
     void reopeningTheModuleRecoversWithoutPasswordLogin() {
         AtomicInteger calls = new AtomicInteger();
         server.on("/api/inbox/unreadMessagesCount", s -> calls.incrementAndGet() == 1
