@@ -80,7 +80,7 @@ class LibrusOutageIT {
         outage();
 
         assertThat(sync.syncAll()).allSatisfy(r -> assertThat(r.transientFailure()).isTrue());
-        assertThat(summaries.sendDue(Frequency.MONTHLY, Instant.now(), false)).isZero();
+        assertThat(summaries.sendDue(Frequency.MONTHLY, Instant.now())).isZero();
         assertThat(mailbox.getMailsSentTo("tata@example.pl")).isEmpty();
 
         MockLibrusResource.mock().state().setOutage(false);

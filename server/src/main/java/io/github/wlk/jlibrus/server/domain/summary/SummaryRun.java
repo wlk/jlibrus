@@ -48,18 +48,9 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
 
     /** The first attempt of a run fired {@code at}, continuing from {@code previousUntil} (may be {@code null}). */
     public static SummaryRun scheduled(Frequency frequency, Instant at, ZoneId zone, Instant previousUntil) {
-        return start(frequency, at, zone, previousUntil, 1);
-    }
-
-    /** A run with a single attempt (a manual "send due now"): it sends whatever data is available. */
-    public static SummaryRun once(Frequency frequency, Instant at, ZoneId zone, Instant previousUntil) {
-        return start(frequency, at, zone, previousUntil, MAX_ATTEMPTS);
-    }
-
-    private static SummaryRun start(Frequency frequency, Instant at, ZoneId zone, Instant previousUntil, int attempt) {
         Instant minute = at.truncatedTo(ChronoUnit.MINUTES);
         Instant since = SummaryWindow.of(frequency, minute.atZone(zone)).continuingFrom(previousUntil).newSince();
-        return new SummaryRun(frequency, minute, since, attempt);
+        return new SummaryRun(frequency, minute, since, 1);
     }
 
     /** The next attempt with the same window. */
@@ -119,7 +110,7 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
 
     /**
      * What happens to a run after an attempt that threw before it could finish: it is attempted again, unless that
-     * was its last attempt (also a single-attempt run, or one stored past its last attempt), which ends it.
+     * was its last attempt (or the run was stored past its last attempt), which ends it.
      */
     public Outcome afterError() {
         return isLastAttempt() ? Outcome.INCOMPLETE : Outcome.RETRY;

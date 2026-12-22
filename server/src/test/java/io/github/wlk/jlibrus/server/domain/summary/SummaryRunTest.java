@@ -16,6 +16,11 @@ class SummaryRunTest {
     private static final ZonedDateTime FIRED = ZonedDateTime.of(2026, 11, 23, 18, 0, 0, 0, ZONE);
     private static final Instant AT = FIRED.toInstant();
 
+    private static SummaryRun lastAttempt() {
+        SummaryRun first = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null);
+        return new SummaryRun(Frequency.DAILY, first.at(), first.since(), SummaryRun.MAX_ATTEMPTS);
+    }
+
     @Test
     void scheduledRunStartsWhereThePreviousRunEnded() {
         Instant previousUntil = AT.minus(3, ChronoUnit.HOURS);
@@ -76,17 +81,9 @@ class SummaryRunTest {
     }
 
     @Test
-    void runTriedOnceIsItsOwnLastAttempt() {
-        SummaryRun run = SummaryRun.once(Frequency.MONTHLY, AT, ZONE, null);
-
-        assertThat(run.isLastAttempt()).isTrue();
-        assertThat(run.window(ZONE)).isEqualTo(SummaryWindow.of(Frequency.MONTHLY, FIRED));
-    }
-
-    @Test
     void incompleteDataPostponesEveryAttemptButTheLast() {
         SummaryRun first = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null);
-        SummaryRun last = SummaryRun.once(Frequency.DAILY, AT, ZONE, null);
+        SummaryRun last = lastAttempt();
 
         assertThat(first.postponedBy(true)).isTrue();
         assertThat(first.postponedBy(false)).isFalse();
@@ -96,7 +93,7 @@ class SummaryRunTest {
     @Test
     void failedDeliveriesAreRetriedUntilTheLastAttempt() {
         SummaryRun first = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null);
-        SummaryRun last = SummaryRun.once(Frequency.DAILY, AT, ZONE, null);
+        SummaryRun last = lastAttempt();
 
         assertThat(first.afterDelivery(0)).isEqualTo(SummaryRun.Outcome.DONE);
         assertThat(first.afterDelivery(1)).isEqualTo(SummaryRun.Outcome.RETRY);
@@ -107,11 +104,11 @@ class SummaryRunTest {
     @Test
     void attemptThatThrowsIsRetriedUntilTheLastAttemptEvenPastIt() {
         SummaryRun first = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null);
-        SummaryRun once = SummaryRun.once(Frequency.DAILY, AT, ZONE, null);
+        SummaryRun last = lastAttempt();
 
         assertThat(first.afterError()).isEqualTo(SummaryRun.Outcome.RETRY);
-        assertThat(once.afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
-        assertThat(once.retried().afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
+        assertThat(last.afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
+        assertThat(last.retried().afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
     }
 
     @Test

@@ -371,7 +371,7 @@ class PartialFailureIT {
         assertThatThrownBy(() -> feeds.render(both.token())).isInstanceOf(LibrusException.ServiceUnavailable.class)
                 .hasMessage("Calendar temporarily unavailable");
         try {
-            assertThat(summaries.sendDue(Frequency.WEEKLY, Instant.now(), false)).as("postponed").isZero();
+            assertThat(summaries.sendDue(Frequency.WEEKLY, Instant.now())).as("postponed").isZero();
             assertThat(settings.get("summary.weekly.run")).as("kept for a retry").isPresent();
         } finally {
             settings.remove("summary.weekly.run");
@@ -396,10 +396,10 @@ class PartialFailureIT {
                 childService, sync, mailer, context);
         subscribe("loop-weekly@example.pl", "weekly");
         mailer.refuse("loop-weekly@example.pl");
-        service.sendDue(Frequency.WEEKLY, Instant.now(), false);
+        service.sendDue(Frequency.WEEKLY, Instant.now());
         broken.broken = true;
         try {
-            assertThatThrownBy(() -> service.sendDue(Frequency.DAILY, Instant.now(), false))
+            assertThatThrownBy(() -> service.sendDue(Frequency.DAILY, Instant.now()))
                     .isInstanceOf(IllegalStateException.class);
             mailer.accept("loop-weekly@example.pl");
 
@@ -409,9 +409,6 @@ class PartialFailureIT {
             for (int retry = 2; retry < SummaryRun.MAX_ATTEMPTS; retry++) {
                 service.retryPending();
             }
-            assertThat(settings.get("summary.daily.run")).isEmpty();
-
-            assertThatThrownBy(() -> service.sendDue(Frequency.DAILY)).isInstanceOf(IllegalStateException.class);
             assertThat(settings.get("summary.daily.run")).isEmpty();
         } finally {
             broken.broken = false;
@@ -441,7 +438,7 @@ class PartialFailureIT {
         subscribe("retry-refused@example.pl", "weekly");
         mailer.refuse("retry-refused@example.pl");
 
-        assertThat(summaries.sendDue(Frequency.WEEKLY, Instant.now(), false)).isEqualTo(1);
+        assertThat(summaries.sendDue(Frequency.WEEKLY, Instant.now())).isEqualTo(1);
         assertThat(mailer.sentTo("retry-refused@example.pl")).isEmpty();
 
         mailer.accept("retry-refused@example.pl");
@@ -466,14 +463,14 @@ class PartialFailureIT {
         subscribe("daily-ok@example.pl", "daily");
         subscribe("daily-refused@example.pl", "daily");
         Instant first = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
-        summaries.sendDue(Frequency.DAILY, first, false);
+        summaries.sendDue(Frequency.DAILY, first);
 
         notice("Daily one", first.plus(1, ChronoUnit.HOURS));
         mailer.refuse("daily-refused@example.pl");
-        summaries.sendDue(Frequency.DAILY, first.plus(1, ChronoUnit.DAYS), false);
+        summaries.sendDue(Frequency.DAILY, first.plus(1, ChronoUnit.DAYS));
         notice("Daily two", first.plus(25, ChronoUnit.HOURS));
         mailer.accept("daily-refused@example.pl");
-        summaries.sendDue(Frequency.DAILY, first.plus(2, ChronoUnit.DAYS), false);
+        summaries.sendDue(Frequency.DAILY, first.plus(2, ChronoUnit.DAYS));
         summaries.retryPending();
 
         assertThat(mentions("daily-ok@example.pl", "Daily one")).isEqualTo(1);
@@ -488,7 +485,7 @@ class PartialFailureIT {
         Instant firedAt = aMinuteAgoToday();
         librusOutage(true);
         try {
-            assertThat(summaries.sendDue(Frequency.DAILY, firedAt, false)).isZero();
+            assertThat(summaries.sendDue(Frequency.DAILY, firedAt)).isZero();
         } finally {
             librusOutage(false);
         }
@@ -506,7 +503,7 @@ class PartialFailureIT {
         Instant firedAt = Instant.now().truncatedTo(ChronoUnit.MINUTES);
         notice("After the unreadable end", firedAt.minus(1, ChronoUnit.HOURS));
 
-        summaries.sendDue(Frequency.DAILY, firedAt, false);
+        summaries.sendDue(Frequency.DAILY, firedAt);
 
         assertThat(mentions("unreadable-until@example.pl", "After the unreadable end")).isEqualTo(1);
         assertThat(settings.get("summary.daily.until")).hasValue(firedAt.toString());
@@ -531,7 +528,7 @@ class PartialFailureIT {
         Instant firedAt = aMinuteAgoToday();
         librusOutage(true);
         try {
-            assertThat(service.sendDue(Frequency.DAILY, firedAt, false)).isZero();
+            assertThat(service.sendDue(Frequency.DAILY, firedAt)).isZero();
         } finally {
             librusOutage(false);
         }
@@ -547,12 +544,12 @@ class PartialFailureIT {
         subscribe("twice-a-day@example.pl", "daily");
         settings.remove("summary.daily.until");
         Instant morning = LocalDate.now(context.zone()).minusDays(10).atTime(10, 0).atZone(context.zone()).toInstant();
-        summaries.sendDue(Frequency.DAILY, morning, false);
+        summaries.sendDue(Frequency.DAILY, morning);
         notice("Between two runs of one day", morning.plus(1, ChronoUnit.HOURS));
 
         // same day: every subscriber was already served for it, so nobody is mailed
-        summaries.sendDue(Frequency.DAILY, morning.plus(8, ChronoUnit.HOURS), false);
-        summaries.sendDue(Frequency.DAILY, morning.plus(32, ChronoUnit.HOURS), false);
+        summaries.sendDue(Frequency.DAILY, morning.plus(8, ChronoUnit.HOURS));
+        summaries.sendDue(Frequency.DAILY, morning.plus(32, ChronoUnit.HOURS));
 
         assertThat(mentions("twice-a-day@example.pl", "Between two runs of one day")).isEqualTo(1);
     }
@@ -578,7 +575,7 @@ class PartialFailureIT {
                 .filter(s -> dispatches.claim(s.id(), Frequency.WEEKLY, period, at)).findFirst().orElseThrow().id();
         dispatches.release(first, Frequency.WEEKLY, period);
         try {
-            assertThatThrownBy(() -> service.sendDue(Frequency.WEEKLY, at, false))
+            assertThatThrownBy(() -> service.sendDue(Frequency.WEEKLY, at))
                     .isInstanceOf(IllegalStateException.class);
 
             assertThat(dispatches.claim(first, Frequency.WEEKLY, period, at)).as("free for the retry").isTrue();
@@ -612,7 +609,7 @@ class PartialFailureIT {
         String period = SummaryRun.scheduled(Frequency.WEEKLY, at, context.zone(), null).window(context.zone())
                 .periodKey();
         try {
-            assertThatThrownBy(() -> service.sendDue(Frequency.WEEKLY, at, false))
+            assertThatThrownBy(() -> service.sendDue(Frequency.WEEKLY, at))
                     .hasMessage("database refused the write")
                     .satisfies(e -> assertThat(e.getSuppressed()).singleElement()
                             .satisfies(s -> assertThat(s).hasMessage("database refused the delete")));
@@ -646,7 +643,7 @@ class PartialFailureIT {
         SummaryService service = new SummaryService(subscriptionRepository, dispatches, timeline, settings,
                 childService, busy, mailer, context);
         try {
-            assertThat(service.sendDue(Frequency.MONTHLY, Instant.now(), false)).as("postponed").isZero();
+            assertThat(service.sendDue(Frequency.MONTHLY, Instant.now())).as("postponed").isZero();
             service.retryPending();
 
             assertThat(settings.get("summary.monthly.run").flatMap(run -> SummaryRun.decode(Frequency.MONTHLY, run)))
@@ -667,7 +664,7 @@ class PartialFailureIT {
         settings.remove("summary.weekly.until");
         Instant at = Instant.now().truncatedTo(ChronoUnit.MINUTES);
 
-        service.sendDue(Frequency.WEEKLY, at, false);
+        service.sendDue(Frequency.WEEKLY, at);
 
         assertThat(settings.get("summary.weekly.until")).hasValue(at.toString());
     }
@@ -677,7 +674,7 @@ class PartialFailureIT {
         subscribe("monthly-refused@example.pl", "monthly");
         notice("Monthly one", Instant.now().minus(1, ChronoUnit.HOURS));
         mailer.refuse("monthly-refused@example.pl");
-        summaries.sendDue(Frequency.MONTHLY, Instant.now(), false);
+        summaries.sendDue(Frequency.MONTHLY, Instant.now());
 
         SummaryService restarted = new SummaryService(subscriptionRepository, dispatches, timeline, settings,
                 childService, sync, mailer, context);

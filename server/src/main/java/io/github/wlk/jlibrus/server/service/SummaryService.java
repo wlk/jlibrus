@@ -92,17 +92,17 @@ public class SummaryService {
 
     @Scheduled(cron = "${summary.daily-cron:0 0 18 * * ?}", timeZone = "${librus.timezone:Europe/Warsaw}")
     void daily(ScheduledExecution execution) {
-        sendDue(Frequency.DAILY, execution.getScheduledFireTime(), false);
+        sendDue(Frequency.DAILY, execution.getScheduledFireTime());
     }
 
     @Scheduled(cron = "${summary.weekly-cron:0 0 18 ? * SUN}", timeZone = "${librus.timezone:Europe/Warsaw}")
     void weekly(ScheduledExecution execution) {
-        sendDue(Frequency.WEEKLY, execution.getScheduledFireTime(), false);
+        sendDue(Frequency.WEEKLY, execution.getScheduledFireTime());
     }
 
     @Scheduled(cron = "${summary.monthly-cron:0 0 18 L * ?}", timeZone = "${librus.timezone:Europe/Warsaw}")
     void monthly(ScheduledExecution execution) {
-        sendDue(Frequency.MONTHLY, execution.getScheduledFireTime(), false);
+        sendDue(Frequency.MONTHLY, execution.getScheduledFireTime());
     }
 
     /** Attempts every stored, unfinished run once more; one frequency failing does not hold up the others. */
@@ -142,21 +142,14 @@ public class SummaryService {
                 () -> sync.syncAll().stream().anyMatch(SyncService.Result::transientFailure), e -> true, e -> true);
     }
 
-    /** Sends the summary of {@code frequency} now, in a single attempt; returns how many were mailed. */
-    public int sendDue(Frequency frequency) {
-        return sendDue(frequency, context.clock().instant(), true);
-    }
-
     /**
-     * Starts the run of {@code frequency} fired {@code at}, replacing an unfinished earlier one. With
-     * {@code singleAttempt} (a manual run) it sends whatever data is available and is not retried.
+     * Starts the run of {@code frequency} fired {@code at}, replacing an unfinished earlier one; returns how many
+     * summaries were mailed.
      */
-    public synchronized int sendDue(Frequency frequency, Instant at, boolean singleAttempt) {
+    public synchronized int sendDue(Frequency frequency, Instant at) {
         runs.pending(frequency).ifPresent(this::logSuperseded);
         Instant until = runs.until(frequency).orElse(null);
-        return attempt(singleAttempt
-                ? SummaryRun.once(frequency, at, context.zone(), until)
-                : SummaryRun.scheduled(frequency, at, context.zone(), until), this::syncDegraded);
+        return attempt(SummaryRun.scheduled(frequency, at, context.zone(), until), this::syncDegraded);
     }
 
     /** Stores the run, then attempts it; a last attempt that throws ends the run instead of leaving it stored. */
