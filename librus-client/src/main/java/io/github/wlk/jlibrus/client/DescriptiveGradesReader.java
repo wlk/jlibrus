@@ -6,11 +6,11 @@ import io.github.wlk.jlibrus.client.parse.ExtraParser;
 import io.github.wlk.jlibrus.client.parse.Json;
 import io.github.wlk.jlibrus.client.session.Gateway;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 /**
  * Reads both descriptive grading systems. The classic one needs the school-wide skill list (large), so it is
@@ -26,9 +26,7 @@ final class DescriptiveGradesReader {
     }
 
     List<DescriptiveGrade> read() {
-        List<DescriptiveGrade> result = new ArrayList<>(classicDescriptiveGrades());
-        result.addAll(partialGrades());
-        return List.copyOf(result);
+        return Stream.concat(classicDescriptiveGrades().stream(), partialGrades().stream()).toList();
     }
 
     private List<DescriptiveGrade> classicDescriptiveGrades() {
@@ -56,19 +54,31 @@ final class DescriptiveGradesReader {
         return ExtraParser.partialGrades(root, ExtraParser.subjectsByLid(gateway.getOrMissing("Auth/Subjects")));
     }
 
-    /** The child's identifier used by the newer services; looked up once, empty when Librus has none. */
+    /**
+     * The child's identifier used by the newer services, empty when Librus has none. An answered lookup is kept for
+     * the life of the account; a refused one is made again on the next read, because Librus may refuse one request
+     * of a module that works (a proxy, a rate limiter, a deploy).
+     */
     private Optional<String> studentIdentifier() {
         Optional<String> cached = studentIdentifier.get();
         if (cached != null) {
             return cached;
         }
-        String user = gateway.getOrMissing("Auth/TokenInfo").path("UserIdentifier").asText("");
-        Optional<String> found = Optional.empty();
-        if (Identifiers.isSafeId(user)) {
-            found = ExtraParser.studentIdentifier(gateway.getOrMissing("Auth/UserInfo/" + user)).or(() -> Optional.of(user))
-                    .filter(Identifiers::isSafeId);
+        JsonNode tokenInfo = gateway.getOrMissing("Auth/TokenInfo");
+        String user = tokenInfo.path("UserIdentifier").asText("");
+        if (!Identifiers.isSafeId(user)) {
+            return keptWhenAnswered(tokenInfo, Optional.empty());
         }
-        studentIdentifier.set(found);
+        JsonNode userInfo = gateway.getOrMissing("Auth/UserInfo/" + user);
+        return keptWhenAnswered(userInfo,
+                ExtraParser.studentIdentifier(userInfo).or(() -> Optional.of(user)).filter(Identifiers::isSafeId));
+    }
+
+    /** {@code found}, remembered for later reads unless the lookup behind it was refused. */
+    private Optional<String> keptWhenAnswered(JsonNode answer, Optional<String> found) {
+        if (!answer.isMissingNode()) {
+            studentIdentifier.set(found);
+        }
         return found;
     }
 }

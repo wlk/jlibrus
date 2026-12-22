@@ -158,7 +158,7 @@ public class FeedService {
     }
 
     private Source readSource(String childId, LocalDate from, LocalDate to) {
-        Read read = new Read(childId, childService.child(childId).name(), childService.agenda(childId, from, to));
+        Read read = new Read(childService.child(childId).name(), childService.agenda(childId, from, to));
         return childService.calendarIncomplete(childId, from, to) ? FeedSources.incomplete(childId) : read;
     }
 

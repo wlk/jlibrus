@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -25,7 +26,10 @@ import java.util.stream.Collectors;
  */
 public final class MessagesClient {
 
-    static final String API = "/api";
+    private static final String API = "/api";
+    /** Recipient groups that are not school staff (parent councils, own contact groups, Librus support). */
+    private static final Set<String> SKIPPED_GROUPS = Set.of("parentsCouncil", "schoolParentsCouncil", "customGroups",
+            "contactsGroups", "sadmin");
     private static final System.Logger LOG = System.getLogger(MessagesClient.class.getName());
 
     private final SynergiaSession session;
@@ -78,7 +82,7 @@ public final class MessagesClient {
     /** Lists every recipient of every offered staff group, each person once; groups this account may not read are skipped. */
     public List<Recipient> allRecipients() {
         Map<String, Recipient> firstByAccount = recipientGroups().stream()
-                .filter(group -> !RecipientGroups.SKIPPED.contains(group.id()))
+                .filter(group -> !SKIPPED_GROUPS.contains(group.id()))
                 .flatMap(group -> MessageParser.recipients(Json.orMissing(() -> read(recipientsPath(group))), group).stream())
                 .collect(Collectors.toMap(Recipient::accountId, recipient -> recipient, (first, later) -> first,
                         LinkedHashMap::new));
@@ -129,7 +133,7 @@ public final class MessagesClient {
         read("/me");
         String path = message.replyToId() == null ? "/messages" : "/messages/reply";
         String body = body(message);
-        return acting(() -> sent(session.http().sendJson("POST", uri(path), body)), afterRequest);
+        return acting(() -> sent(session.http().postJson(uri(path), body)), afterRequest);
     }
 
     private SentMessage sent(HttpResult result) {
@@ -171,19 +175,19 @@ public final class MessagesClient {
     }
 
     private JsonNode readWithRecovery(String path, Runnable afterRequest) {
-        int generation = session.ensureLoggedIn();
+        session.ensureLoggedIn();
         opener.ensureOpen();
-        return acting(() -> classify(path, fetch(path, generation)), afterRequest);
+        return acting(() -> classify(path, fetch(path)), afterRequest);
     }
 
     /** Asks for the path; a refusal reopens the messages session, and if need be logs in again, before asking again. */
-    private HttpResult fetch(String path, int generation) {
+    private HttpResult fetch(String path) {
         HttpResult result = get(path);
         if (needsNewSession(result)) {
             result = reopenAndRetry(path);
         }
         if (result == null || needsNewSession(result)) {
-            session.relogin(generation);
+            session.relogin();
             opener.reopen();
             result = get(path);
         }

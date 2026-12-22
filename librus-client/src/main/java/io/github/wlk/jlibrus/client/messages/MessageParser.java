@@ -4,10 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.github.wlk.jlibrus.client.parse.Json;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** Parses the JSON of the messages module ({@code wiadomosci.librus.pl/api}). */
 final class MessageParser {
@@ -57,9 +57,8 @@ final class MessageParser {
     }
 
     static Map<String, Integer> unreadCounts(JsonNode root) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        root.path("data").properties().forEach(e -> counts.put(e.getKey(), e.getValue().asInt(0)));
-        return Map.copyOf(counts);
+        return root.path("data").properties().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> e.getValue().asInt(0)));
     }
 
     static List<RecipientGroup> groups(JsonNode root) {

@@ -10,6 +10,7 @@ import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.quarkus.cache.Cache;
+import io.quarkus.cache.CacheInvalidate;
 import io.quarkus.cache.CacheInvalidateAll;
 import io.quarkus.cache.CacheKey;
 import io.quarkus.cache.CacheName;
@@ -127,6 +128,12 @@ public class LibrusData {
     @CacheInvalidateAll(cacheName = MESSAGES)
     public void forgetRecords() {
         // annotations do the work
+    }
+
+    /** One child's records only; the timetable, the messages and the other children stay cached. */
+    @CacheInvalidate(cacheName = RECORDS)
+    public void forgetRecordsOf(@CacheKey String childId) {
+        // annotation does the work
     }
 
     public void forgetDirectory(String childId) {

@@ -1,6 +1,6 @@
 package io.github.wlk.jlibrus.server.domain.summary;
 
-import java.util.Locale;
+import io.github.wlk.jlibrus.server.domain.Codes;
 
 /** How often an e-mail summary is sent. */
 public enum Frequency {
@@ -9,6 +9,6 @@ public enum Frequency {
     MONTHLY;
 
     public static Frequency parse(String raw) {
-        return valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        return Codes.parse(Frequency.class, "Frequency", raw);
     }
 }

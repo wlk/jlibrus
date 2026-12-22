@@ -114,9 +114,9 @@ class OptionalFieldsTest {
     void summaryWithoutDetailsAuthorsOrLocations() {
         TimelineEntry bare = new TimelineEntry(CHILD, "k", EntryType.GRADE, "Tytuł", null, null, null, TODAY, null,
                 Instant.EPOCH);
-        AgendaItem located = new AgendaItem("a", CHILD, EntryType.EVENT, "Sprawdzian", null, null, "s. 12",
+        AgendaItem located = new AgendaItem("a", EntryType.EVENT, "Sprawdzian", null, null, "s. 12",
                 When.AllDay.single(TODAY));
-        AgendaItem unlocated = new AgendaItem("b", CHILD, EntryType.EVENT, "Kartkówka", null, null, null,
+        AgendaItem unlocated = new AgendaItem("b", EntryType.EVENT, "Kartkówka", null, null, null,
                 When.AllDay.single(TODAY));
         Summary summary = new Summary(Frequency.DAILY, SummaryWindow.of(Frequency.DAILY, TODAY.atTime(18, 0).atZone(WARSAW)), PL,
                 List.of(new Summary.ChildSection(CHILD, "Ola", List.of(bare), List.of(located, unlocated))));
@@ -136,7 +136,7 @@ class OptionalFieldsTest {
         String exactly254 = local + "@" + domain.substring(0, 254 - local.length() - 1 - 3) + ".pl";
 
         assertThat(exactly254).hasSize(254);
-        assertThat(EmailAddress.parse(exactly254).toString()).isEqualTo(exactly254);
+        assertThat(EmailAddress.parse(exactly254).value()).isEqualTo(exactly254);
         assertThatThrownBy(() -> EmailAddress.parse("y" + exactly254)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> EmailAddress.parse("@a.pl")).isInstanceOf(IllegalArgumentException.class);
     }

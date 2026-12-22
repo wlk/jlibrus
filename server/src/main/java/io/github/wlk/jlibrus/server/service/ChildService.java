@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.service;
 
 import io.github.wlk.jlibrus.client.LibrusException;
+import io.github.wlk.jlibrus.client.model.SchoolTrip;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.config.AppContext;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
@@ -188,8 +189,8 @@ public class ChildService {
         return GradeViews.descriptive(data.directory(id), data.records(id).descriptiveGrades());
     }
 
-    public List<RecordViews.TripView> trips(String id) {
-        return RecordViews.trips(data.records(id).trips());
+    public List<SchoolTrip> trips(String id) {
+        return data.records(id).trips();
     }
 
     /** Lessons of the week containing {@code day} (today when null). */
@@ -215,10 +216,10 @@ public class ChildService {
 
     public void markAnnouncementRead(String id, String announcementId) {
         children.account(id).markAnnouncementRead(announcementId);
-        data.forgetRecords();
+        data.forgetRecordsOf(id);
     }
 
     public List<TimelineEntry> timeline(String id, int limit) {
-        return timeline.findRecent(id, context.modules().types(), Math.clamp(limit, 1, 500));
+        return timeline.findRecent(children.known(id), context.modules().types(), Math.clamp(limit, 1, 500));
     }
 }

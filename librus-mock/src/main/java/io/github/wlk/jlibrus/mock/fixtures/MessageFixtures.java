@@ -100,15 +100,19 @@ public final class MessageFixtures {
         return Nodes.root("receivers", receivers);
     }
 
-    /** The outbox: every message the account sent through the mock. */
-    public static ObjectNode outbox(List<MockState.SentRecord> sent) {
+    /**
+     * One page of the outbox: the messages the account sent through the mock, newest first like the inbox, so a new
+     * message is on the first page; {@code total} counts all of them.
+     */
+    public static ObjectNode outboxPage(List<MockState.SentRecord> sent, int page, int limit) {
         ArrayNode data = Nodes.array();
-        sent.forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
-                .put("receiverName", s.recipients().toString())
-                .put("topic", s.topic()).put("content", base64(s.text()))
-                .put("sendDate", sendDate(s))
-                .putNull("readDate").put("isAnyFileAttached", false));
-        return Nodes.root("data", data).put("total", data.size());
+        sent.reversed().stream().skip((long) (page - 1) * limit).limit(limit)
+                .forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
+                        .put("receiverName", s.recipients().toString())
+                        .put("topic", s.topic()).put("content", base64(s.text()))
+                        .put("sendDate", sendDate(s))
+                        .putNull("readDate").put("isAnyFileAttached", false));
+        return Nodes.root("data", data).put("total", sent.size());
     }
 
     public static ObjectNode sentDetail(MockState.SentRecord s) {

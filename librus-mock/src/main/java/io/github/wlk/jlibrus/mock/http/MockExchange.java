@@ -38,11 +38,11 @@ public final class MockExchange {
     }
 
     public Map<String, String> query() {
-        return parsePairs(exchange.getRequestURI().getRawQuery(), "&");
+        return parsePairs(exchange.getRequestURI().getRawQuery());
     }
 
     public Map<String, String> form() {
-        return parsePairs(body, "&");
+        return parsePairs(body);
     }
 
     public Optional<String> cookie(String name) {
@@ -96,12 +96,12 @@ public final class MockExchange {
         }
     }
 
-    static Map<String, String> parsePairs(String raw, String separator) {
+    private static Map<String, String> parsePairs(String raw) {
         Map<String, String> result = new LinkedHashMap<>();
         if (raw == null || raw.isBlank()) {
             return result;
         }
-        for (String pair : raw.split(separator, -1)) {
+        for (String pair : raw.split("&", -1)) {
             int eq = pair.indexOf('=');
             String key = eq < 0 ? pair : pair.substring(0, eq);
             String value = eq < 0 ? "" : pair.substring(eq + 1);

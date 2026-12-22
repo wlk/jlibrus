@@ -1,5 +1,6 @@
 package io.github.wlk.jlibrus.server.api;
 
+import io.github.wlk.jlibrus.client.model.SchoolTrip;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.TimelineEntry;
@@ -68,7 +69,7 @@ public class ChildrenResource {
 
     @GET
     @Path("/{id}/trips")
-    public List<RecordViews.TripView> trips(@PathParam("id") String id) {
+    public List<SchoolTrip> trips(@PathParam("id") String id) {
         modules.require(List.of(LibrusModule.SCHOOL_TRIPS));
         return children.trips(id);
     }

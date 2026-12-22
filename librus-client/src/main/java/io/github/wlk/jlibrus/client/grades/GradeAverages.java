@@ -3,10 +3,10 @@ package io.github.wlk.jlibrus.client.grades;
 import io.github.wlk.jlibrus.client.model.Grade;
 import io.github.wlk.jlibrus.client.model.GradeCategory;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -37,7 +37,7 @@ public final class GradeAverages {
     public static Map<Long, Double> perSubject(List<Grade> grades, Map<Long, GradeCategory> categories,
                                                GradeScale scale) {
         Map<Long, List<Grade>> bySubject = grades.stream().collect(Collectors.groupingBy(Grade::subjectId));
-        Map<Long, Double> result = new TreeMap<>();
+        Map<Long, Double> result = new HashMap<>();
         bySubject.forEach((subject, list) -> weighted(list, categories, scale)
                 .ifPresent(avg -> result.put(subject, avg)));
         return Map.copyOf(result);

@@ -38,9 +38,4 @@ public record EmailAddress(String value) {
         }
         return new EmailAddress(raw.trim().toLowerCase(Locale.ROOT));
     }
-
-    @Override
-    public String toString() {
-        return value;
-    }
 }

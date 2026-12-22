@@ -4,7 +4,10 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -49,6 +52,25 @@ class AuthIT {
         RestAssured.get("/manifest.webmanifest").then().statusCode(200).contentType(containsString("manifest+json"));
         RestAssured.get("/ical/not-a-token.ics").then().statusCode(404);
         RestAssured.get("/ical/" + "a".repeat(43) + ".ics").then().statusCode(404);
+    }
+
+    /**
+     * The service worker refreshes its copy of the app shell with plain fetches. A shell file the browser may keep
+     * without asking (the static default is a day) would hide a deploy from them for that long.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/index.html", "/sw.js", "/js/app.js", "/js/views/dashboard.js", "/css/app.css",
+            "/manifest.webmanifest"})
+    void theBrowserAsksForEveryShellFileAgainSoADeployShowsOnTheNextStart(String path) {
+        assertThat(RestAssured.get(path).then().statusCode(200).extract().headers().getValues("Cache-Control"))
+                .containsExactly("no-cache");
+    }
+
+    @Test
+    void anUnchangedShellFileIsNotSentAgain() {
+        String lastModified = RestAssured.get("/js/app.js").header("Last-Modified");
+
+        RestAssured.given().header("If-Modified-Since", lastModified).get("/js/app.js").then().statusCode(304);
     }
 
     @Test

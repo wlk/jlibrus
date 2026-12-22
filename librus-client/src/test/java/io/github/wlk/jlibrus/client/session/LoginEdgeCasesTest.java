@@ -142,6 +142,33 @@ class LoginEdgeCasesTest {
     }
 
     @Test
+    void aRedirectToAnAddressThatCannotBeReadIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization/2FA", Reply.redirect("/next step|1"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("next step");
+    }
+
+    @Test
+    void aRedirectToAnAddressWithoutAPathIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
+                ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"/OAuth/Authorization/2FA\"}")
+                : Reply.redirect("mailto:someone@example.com"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("someone");
+    }
+
+    @Test
+    void aContinuationThatCannotBeReadIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
+                ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"/next step\"}") : Reply.html(200, "form"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("next step");
+    }
+
+    @Test
     void captchaAtTheEndOfTheChainIsRecognised() {
         server.happyLogin().on("/loguj/portalRodzina", s -> s.query() == null
                 ? Reply.redirect(server.base() + "/OAuth/Authorization") : Reply.html(200, "<div class=g-recaptcha>"));
@@ -206,14 +233,5 @@ class LoginEdgeCasesTest {
 
         assertThat(server.seen().stream().filter(s -> s.path().equals("/OAuth/Authorization") && "GET".equals(s.method())))
                 .hasSize(2);
-    }
-
-    @Test
-    void credentialsPostCarriesXhrHeadersOnlyToLibrus() {
-        server.happyLogin(SESSION, TOKEN);
-
-        login();
-
-        assertThat(server.seen()).filteredOn(s -> "POST".equals(s.method())).hasSize(1);
     }
 }

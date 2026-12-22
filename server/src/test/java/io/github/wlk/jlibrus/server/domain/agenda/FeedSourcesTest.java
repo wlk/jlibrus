@@ -14,8 +14,8 @@ class FeedSourcesTest {
 
     private static final Duration DAY = Duration.ofDays(1);
     private static final Duration WEEK = Duration.ofDays(7);
-    private static final Read OLA = new Read("1234567u", "Ola", List.of());
-    private static final Read JAN = new Read("7654321u", "Janek", List.of());
+    private static final Read OLA = new Read("Ola", List.of());
+    private static final Read JAN = new Read("Janek", List.of());
     private static final Failed ZOSIA_FOR_GOOD = new Failed("1111111u", false, "wrong password");
     private static final Failed JAN_FOR_NOW = new Failed("7654321u", true, "maintenance");
 

@@ -24,9 +24,8 @@ import java.util.Optional;
  */
 final class SynergiaLogin {
 
-    static final String CLIENT_ID = "46";
-    static final List<String> SESSION_COOKIES = List.of("oauth_token", "DZIENNIKSID", "SDZIENNIKSID");
-    private static final List<String> CAPTCHA_MARKERS = List.of("g-recaptcha", "recaptcha", "hcaptcha", "captcha");
+    private static final String CLIENT_ID = "46";
+    private static final List<String> SESSION_COOKIES = List.of("oauth_token", "DZIENNIKSID", "SDZIENNIKSID");
 
     private final LibrusEndpoints endpoints;
     private final HttpTransport http;
@@ -89,9 +88,7 @@ final class SynergiaLogin {
             String reason = body.path("errors").path(0).path("message").asText("login or password rejected");
             throw new LibrusException.InvalidCredentials("Librus rejected the login: " + reason);
         }
-        URI base = endpoints.oauthPath("/OAuth/Authorization?client_id=" + CLIENT_ID
-                + "&response_type=code&scope=mydata");
-        return trusted(base.resolve(goTo));
+        return trusted(result.resolve(goTo));
     }
 
     private void verifySession() {
@@ -131,7 +128,7 @@ final class SynergiaLogin {
             return;
         }
         String body = result.body().toLowerCase(Locale.ROOT);
-        if (CAPTCHA_MARKERS.stream().anyMatch(body::contains)) {
+        if (body.contains("captcha")) {
             throw new LibrusException.CaptchaRequired(
                     "Librus asks for a captcha; log in once in a browser, then retry later");
         }

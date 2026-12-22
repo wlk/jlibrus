@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /** Choices of the web app named by a code: the constant's name in lower case, read in any case and around blanks. */
-final class Codes {
+public final class Codes {
 
     private Codes() {
     }
@@ -21,7 +21,7 @@ final class Codes {
     }
 
     /** The constant of a code; a missing or unknown code is refused, naming the choice ({@code what}). */
-    static <E extends Enum<E>> E parse(Class<E> type, String what, String raw) {
+    public static <E extends Enum<E>> E parse(Class<E> type, String what, String raw) {
         if (raw == null) {
             throw new IllegalArgumentException(what + " is required");
         }

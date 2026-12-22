@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
  */
 public final class MessageText {
 
+    /** Base64 as an encoder writes it, in one piece or broken into lines; the decoder alone skips any other character. */
+    private static final Pattern BASE64 = Pattern.compile("[A-Za-z0-9+/\\r\\n]*+={0,2}+[\\r\\n]*+");
     private static final Pattern CDATA = Pattern.compile("<!\\[CDATA\\[(.*?)(?:]]>|$)", Pattern.DOTALL);
     private static final Pattern BREAK = Pattern.compile("(?i)<br\\s*/?>|</p>|</div>|</li>");
     private static final Pattern TAG = Pattern.compile("<[^>]{0,500}>");
@@ -22,14 +24,22 @@ public final class MessageText {
     private MessageText() {
     }
 
-    /** Decodes a base64 body to plain text; returns the input unchanged if it is not base64. */
+    /**
+     * Decodes a base64 body to plain text; returns the input unchanged if it is not base64: it has a character
+     * outside the base64 alphabet and line breaks (a space, punctuation, a Polish letter), or a length base64 cannot
+     * have. Text of base64 letters only and a fitting length cannot be told from base64 and is decoded.
+     */
     public static String decode(String base64) {
         if (base64 == null || base64.isBlank()) {
             return "";
         }
+        String trimmed = base64.trim();
+        if (!BASE64.matcher(trimmed).matches()) {
+            return base64;
+        }
         byte[] bytes;
         try {
-            bytes = Base64.getMimeDecoder().decode(base64.trim());
+            bytes = Base64.getMimeDecoder().decode(trimmed);
         } catch (IllegalArgumentException e) {
             return base64;
         }

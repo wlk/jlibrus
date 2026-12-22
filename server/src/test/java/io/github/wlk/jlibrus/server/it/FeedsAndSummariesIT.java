@@ -10,6 +10,7 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -98,8 +99,9 @@ class FeedsAndSummariesIT {
         Session.as(cookie).post("/api/subscriptions/" + id + "/send?frequency=daily").then().statusCode(200);
         assertThat(mailbox.getMailsSentTo("mama@example.pl")).hasSize(1);
 
-        summaries.sendDue(Frequency.WEEKLY);
-        summaries.sendDue(Frequency.WEEKLY);
+        Instant firedAt = Instant.now();
+        summaries.sendDue(Frequency.WEEKLY, firedAt);
+        summaries.sendDue(Frequency.WEEKLY, firedAt);
         assertThat(mailbox.getMailsSentTo("mama@example.pl")).hasSize(2);
         assertThat(mailbox.getMailsSentTo("mama@example.pl").get(1).getText()).contains("== Janek ==");
 
@@ -107,7 +109,7 @@ class FeedsAndSummariesIT {
                 .body(Map.of("email", "mama@example.pl", "frequencies", List.of("monthly"), "types", List.of("GRADE"),
                         "enabled", false))
                 .put("/api/subscriptions/" + id).then().statusCode(200).body("enabled", equalTo(false));
-        assertThat(summaries.sendDue(Frequency.MONTHLY)).isZero();
+        assertThat(summaries.sendDue(Frequency.MONTHLY, firedAt)).isZero();
         Session.as(cookie).delete("/api/subscriptions/" + id).then().statusCode(204);
         Session.as(cookie).get("/api/subscriptions/" + id + "/preview").then().statusCode(404);
     }

@@ -1,6 +1,8 @@
 package io.github.wlk.jlibrus.client.messages;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -39,6 +41,22 @@ class MessageTextTest {
         byte[] cut = Arrays.copyOf(full, full.length - 1);
 
         assertThat(MessageText.decode(Base64.getEncoder().encodeToString(cut))).isEqualTo("Zażół");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Hello world", "Zebranie odwołane", "Dzień dobry, proszę o kontakt.", "a-b_c", "abcde"})
+    void textThatIsNotBase64IsReturnedAsItIs(String plain) {
+        assertThat(MessageText.decode(plain)).isEqualTo(plain);
+    }
+
+    @Test
+    void base64BrokenIntoLinesIsStillDecoded() {
+        String text = "Szanowni Państwo, zebranie odbędzie się w czwartek o 17:00 w sali 12. Zapraszam. ".repeat(3);
+        String wrapped = Base64.getMimeEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(wrapped).contains("\r\n");
+        assertThat(MessageText.decode(wrapped)).isEqualTo(text.strip());
+        assertThat(MessageText.decode("  " + b64("Dzień dobry") + "\n")).isEqualTo("Dzień dobry");
     }
 
     @Test

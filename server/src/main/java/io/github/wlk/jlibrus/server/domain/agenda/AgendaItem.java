@@ -11,12 +11,11 @@ import java.util.Objects;
  *
  * @param uid stable id, unique across children (used as iCal UID)
  */
-public record AgendaItem(String uid, String childId, EntryType type, String title, String detail,
+public record AgendaItem(String uid, EntryType type, String title, String detail,
                          String subject, String location, When when) {
 
     public AgendaItem {
         Objects.requireNonNull(uid, "uid");
-        Objects.requireNonNull(childId, "childId");
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(when, "when");

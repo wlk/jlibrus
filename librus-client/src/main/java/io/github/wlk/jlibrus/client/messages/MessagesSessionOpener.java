@@ -5,16 +5,16 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.session.SynergiaSession;
 
-import java.util.concurrent.locks.ReentrantLock;
-
-/** Opens the messages-module session from a Synergia session by walking the {@code /wiadomosci3} redirects. */
+/**
+ * Opens the messages-module session from a Synergia session by walking the {@code /wiadomosci3} redirects. Not
+ * synchronized: its one user calls it inside {@link SynergiaSession#exclusive}.
+ */
 final class MessagesSessionOpener {
 
     /** Page Librus shows instead of the module when the school switched messages off for this account. */
     private static final String NO_ACCESS_MARKER = "Brak dostępu";
 
     private final SynergiaSession session;
-    private final ReentrantLock lock = new ReentrantLock();
     private boolean open;
 
     MessagesSessionOpener(SynergiaSession session) {
@@ -22,26 +22,15 @@ final class MessagesSessionOpener {
     }
 
     void ensureOpen() {
-        lock.lock();
-        try {
-            if (!open) {
-                walk();
-                open = true;
-            }
-        } finally {
-            lock.unlock();
+        if (!open) {
+            reopen();
         }
     }
 
     void reopen() {
-        lock.lock();
-        try {
-            open = false;
-            walk();
-            open = true;
-        } finally {
-            lock.unlock();
-        }
+        open = false;
+        walk();
+        open = true;
     }
 
     private void walk() {
