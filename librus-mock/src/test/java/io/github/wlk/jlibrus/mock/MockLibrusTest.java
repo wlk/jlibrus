@@ -234,7 +234,7 @@ class MockLibrusTest {
     }
 
     @Test
-    void theOutboxIsReadInPagesLikeTheInbox() throws Exception {
+    void theOutboxIsReadInPagesNewestFirstLikeTheInbox() throws Exception {
         browser.login("1234567u", "demo");
         openMessages(browser);
         List<Long> sent = new ArrayList<>();
@@ -245,8 +245,8 @@ class MockLibrusTest {
         JsonNode first = json(browser.get("/api/outbox/messages?page=1&limit=2"));
         JsonNode second = json(browser.get("/api/outbox/messages?page=2&limit=2"));
 
-        assertThat(first.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(0), sent.get(1));
-        assertThat(second.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(2));
+        assertThat(first.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(2), sent.get(1));
+        assertThat(second.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(0));
         assertThat(first.path("total").asInt()).isEqualTo(3);
         assertThat(second.path("total").asInt()).isEqualTo(3);
         assertThat(json(browser.get("/api/outbox/messages")).path("data")).hasSize(3);

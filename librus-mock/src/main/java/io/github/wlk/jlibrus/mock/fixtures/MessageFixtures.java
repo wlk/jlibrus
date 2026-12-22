@@ -100,10 +100,13 @@ public final class MessageFixtures {
         return Nodes.root("receivers", receivers);
     }
 
-    /** One page of the outbox: the messages the account sent through the mock; {@code total} counts all of them. */
+    /**
+     * One page of the outbox: the messages the account sent through the mock, newest first like the inbox, so a new
+     * message is on the first page; {@code total} counts all of them.
+     */
     public static ObjectNode outboxPage(List<MockState.SentRecord> sent, int page, int limit) {
         ArrayNode data = Nodes.array();
-        sent.stream().skip((long) (page - 1) * limit).limit(limit)
+        sent.reversed().stream().skip((long) (page - 1) * limit).limit(limit)
                 .forEach(s -> data.addObject().put("messageId", String.valueOf(s.id()))
                         .put("receiverName", s.recipients().toString())
                         .put("topic", s.topic()).put("content", base64(s.text()))
