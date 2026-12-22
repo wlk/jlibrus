@@ -87,11 +87,12 @@ public final class MockLibrus implements AutoCloseable {
 
     private static void handle(HttpServer server, String path, Consumer<MockExchange> handler) {
         server.createContext(path, exchange -> {
+            MockExchange request = new MockExchange(exchange);
             try {
-                handler.accept(new MockExchange(exchange));
+                handler.accept(request);
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "Mock handler failed for " + exchange.getRequestURI(), e);
-                new MockExchange(exchange).html(500, "<html>error</html>");
+                request.html(500, "<html>error</html>");
             }
         });
     }

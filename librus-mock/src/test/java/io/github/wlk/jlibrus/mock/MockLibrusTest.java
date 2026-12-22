@@ -53,6 +53,16 @@ class MockLibrusTest {
     }
 
     @Test
+    void aRequestTheMockCannotHandleIsAnsweredWith500() {
+        browser.login("1234567u", "demo");
+
+        HttpResponse<String> answer = browser.get("/gateway/api/2.0/Timetables?weekStart=not-a-date");
+
+        assertThat(answer.statusCode()).isEqualTo(500);
+        assertThat(answer.body()).contains("error");
+    }
+
+    @Test
     void theAuthorizationEntryIsRedirectedToTheBareForm() {
         String entry = browser.get("/loguj/portalRodzina").headers().firstValue("Location").orElseThrow();
 
