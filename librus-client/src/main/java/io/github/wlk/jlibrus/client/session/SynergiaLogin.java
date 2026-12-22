@@ -88,7 +88,7 @@ final class SynergiaLogin {
             String reason = body.path("errors").path(0).path("message").asText("login or password rejected");
             throw new LibrusException.InvalidCredentials("Librus rejected the login: " + reason);
         }
-        return trusted(result.uri().resolve(goTo));
+        return trusted(result.resolve(goTo));
     }
 
     private void verifySession() {

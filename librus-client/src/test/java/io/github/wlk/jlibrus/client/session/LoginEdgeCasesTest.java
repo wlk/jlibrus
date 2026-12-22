@@ -142,6 +142,23 @@ class LoginEdgeCasesTest {
     }
 
     @Test
+    void aRedirectToAnAddressThatCannotBeReadIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization/2FA", Reply.redirect("/next step|1"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("next step");
+    }
+
+    @Test
+    void aContinuationThatCannotBeReadIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
+                ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"/next step\"}") : Reply.html(200, "form"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("next step");
+    }
+
+    @Test
     void captchaAtTheEndOfTheChainIsRecognised() {
         server.happyLogin().on("/loguj/portalRodzina", s -> s.query() == null
                 ? Reply.redirect(server.base() + "/OAuth/Authorization") : Reply.html(200, "<div class=g-recaptcha>"));
