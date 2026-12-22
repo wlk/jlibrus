@@ -45,7 +45,7 @@ final class MessagesHandler {
             "/api/me", g -> "{\"accountId\":\"" + (50_000 + g.account().seed()) + "\"}",
             "/api/inbox/unreadMessagesCount", MessagesHandler::unreadCount,
             "/api/inbox/messages", g -> g.fixtures().inboxPage(page(g.ex()), limit(g.ex()), g::isRead).toString(),
-            "/api/outbox/messages", g -> MessageFixtures.outbox(g.sent()).toString(),
+            "/api/outbox/messages", g -> MessageFixtures.outboxPage(g.sent(), page(g.ex()), limit(g.ex())).toString(),
             "/api/receivers/types", g -> MessageFixtures.receiverTypes().toString(),
             "/api/receivers/groups/school-employees",
             g -> MessageFixtures.receivers(g.ex().query().getOrDefault("receiverType", "")).toString());

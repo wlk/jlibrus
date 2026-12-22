@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -230,6 +231,25 @@ class MockLibrusTest {
                 .isEqualTo(200);
         clock.advance(MockState.TOKEN_TTL);
         assertThat(browser.get("/gateway/api/2.0/Me").statusCode()).as("unused for the whole TTL").isEqualTo(401);
+    }
+
+    @Test
+    void theOutboxIsReadInPagesLikeTheInbox() throws Exception {
+        browser.login("1234567u", "demo");
+        openMessages(browser);
+        List<Long> sent = new ArrayList<>();
+        for (int message = 0; message < 3; message++) {
+            sent.add(json(browser.post("/api/messages", "application/json", newMessage())).path("data").path("messageId").asLong());
+        }
+
+        JsonNode first = json(browser.get("/api/outbox/messages?page=1&limit=2"));
+        JsonNode second = json(browser.get("/api/outbox/messages?page=2&limit=2"));
+
+        assertThat(first.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(0), sent.get(1));
+        assertThat(second.path("data")).extracting(m -> m.path("messageId").asLong()).containsExactly(sent.get(2));
+        assertThat(first.path("total").asInt()).isEqualTo(3);
+        assertThat(second.path("total").asInt()).isEqualTo(3);
+        assertThat(json(browser.get("/api/outbox/messages")).path("data")).hasSize(3);
     }
 
     private static void openMessages(Browser browser) {
