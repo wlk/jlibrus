@@ -6,11 +6,11 @@ import io.github.wlk.jlibrus.client.parse.ExtraParser;
 import io.github.wlk.jlibrus.client.parse.Json;
 import io.github.wlk.jlibrus.client.session.Gateway;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 /**
  * Reads both descriptive grading systems. The classic one needs the school-wide skill list (large), so it is
@@ -26,9 +26,7 @@ final class DescriptiveGradesReader {
     }
 
     List<DescriptiveGrade> read() {
-        List<DescriptiveGrade> result = new ArrayList<>(classicDescriptiveGrades());
-        result.addAll(partialGrades());
-        return List.copyOf(result);
+        return Stream.concat(classicDescriptiveGrades().stream(), partialGrades().stream()).toList();
     }
 
     private List<DescriptiveGrade> classicDescriptiveGrades() {

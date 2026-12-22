@@ -60,7 +60,7 @@ public final class Gateway {
     /** POST with an empty JSON object to a read-only resource that requires POST, returning its JSON. */
     public JsonNode postForJson(String resource) {
         return session.exclusive(() -> call(resource, () ->
-                session.http().sendJson("POST", session.endpoints().gateway(resource), "{}")));
+                session.http().postJson(session.endpoints().gateway(resource), "{}")));
     }
 
     /** POST without body to an idempotent action such as {@code SchoolNotices/MarkAsRead/{id}}. */
@@ -79,7 +79,7 @@ public final class Gateway {
     }
 
     private HttpResult postOnce(String resource) {
-        return session.http().sendJson("POST", session.endpoints().gateway(resource), null);
+        return session.http().postJson(session.endpoints().gateway(resource), null);
     }
 
     private JsonNode call(String resource, Supplier<HttpResult> request) {

@@ -61,7 +61,7 @@ public final class HttpTransport {
         return new HttpTransport(DEFAULT_USER_AGENT, DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT);
     }
 
-    public HttpResult get(URI uri, Map<String, String> headers) {
+    private HttpResult get(URI uri, Map<String, String> headers) {
         return send(base(uri, headers).GET().build());
     }
 
@@ -106,10 +106,11 @@ public final class HttpTransport {
         return send(base(uri, all).POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build());
     }
 
-    public HttpResult sendJson(String method, URI uri, String json) {
+    /** POST of a JSON body ({@code null} for none) that asks for JSON. */
+    public HttpResult postJson(URI uri, String json) {
         Map<String, String> headers = Map.of("Content-Type", JSON, "Accept", JSON);
         return send(base(uri, headers)
-                .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
+                .POST(json == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                 .build());
     }
