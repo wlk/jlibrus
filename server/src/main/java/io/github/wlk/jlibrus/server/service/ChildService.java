@@ -216,10 +216,10 @@ public class ChildService {
 
     public void markAnnouncementRead(String id, String announcementId) {
         children.account(id).markAnnouncementRead(announcementId);
-        data.forgetRecords();
+        data.forgetRecordsOf(id);
     }
 
     public List<TimelineEntry> timeline(String id, int limit) {
-        return timeline.findRecent(id, context.modules().types(), Math.clamp(limit, 1, 500));
+        return timeline.findRecent(children.known(id), context.modules().types(), Math.clamp(limit, 1, 500));
     }
 }
