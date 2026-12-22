@@ -138,9 +138,9 @@ class RenewalPathsTest {
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/")
                 .on("/refreshToken", Reply.cookies(500, "", "oauth_token=new; Path=/"));
         SynergiaSession session = session();
-        int first = session.ensureLoggedIn();
+        session.ensureLoggedIn();
 
-        session.renew(first);
+        session.renew();
 
         assertThat(posts()).isEqualTo(2);
     }
@@ -149,17 +149,18 @@ class RenewalPathsTest {
     void locksAreReleasedForOtherThreads() throws Exception {
         loginWithRefreshingTokens();
         SynergiaSession session = session();
-        int generation = session.ensureLoggedIn();
-        session.renew(generation);
-        session.relogin(session.ensureLoggedIn());
+        session.ensureLoggedIn();
+        session.renew();
+        session.relogin();
         session.exclusive(() -> "done");
 
-        CompletableFuture<Integer> other = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<Boolean> other = CompletableFuture.supplyAsync(() -> {
             session.exclusive(() -> "other thread");
-            return session.relogin(session.ensureLoggedIn());
+            session.relogin();
+            return session.renew();
         });
 
-        assertThat(other.get(5, TimeUnit.SECONDS)).isPositive();
+        assertThat(other.get(5, TimeUnit.SECONDS)).as("the other thread refreshed the token").isFalse();
     }
 
     @Test
@@ -255,8 +256,8 @@ class RenewalPathsTest {
     void renewOrReloginBeforeAnyLoginPerformsAPasswordLogin() {
         loginWithRefreshingTokens();
 
-        assertThat(session().renew(5).generation()).isEqualTo(1);
-        assertThat(session().relogin(5)).isEqualTo(1);
+        assertThat(session().renew()).isTrue();
+        session().relogin();
         assertThat(posts()).isEqualTo(2);
         assertThat(server.count("/refreshToken")).isZero();
     }
@@ -266,7 +267,8 @@ class RenewalPathsTest {
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/").on("/refreshToken", Reply.html(200, ""));
         SynergiaSession session = session();
 
-        session.renew(session.ensureLoggedIn());
+        session.ensureLoggedIn();
+        session.renew();
 
         assertThat(posts()).isEqualTo(2);
     }
@@ -277,7 +279,8 @@ class RenewalPathsTest {
                 .on("/refreshToken", Reply.cookies(200, "", "oauth_token=; Path=/"));
         SynergiaSession session = session();
 
-        session.renew(session.ensureLoggedIn());
+        session.ensureLoggedIn();
+        session.renew();
 
         assertThat(posts()).isEqualTo(2);
     }

@@ -175,19 +175,19 @@ public final class MessagesClient {
     }
 
     private JsonNode readWithRecovery(String path, Runnable afterRequest) {
-        int generation = session.ensureLoggedIn();
+        session.ensureLoggedIn();
         opener.ensureOpen();
-        return acting(() -> classify(path, fetch(path, generation)), afterRequest);
+        return acting(() -> classify(path, fetch(path)), afterRequest);
     }
 
     /** Asks for the path; a refusal reopens the messages session, and if need be logs in again, before asking again. */
-    private HttpResult fetch(String path, int generation) {
+    private HttpResult fetch(String path) {
         HttpResult result = get(path);
         if (needsNewSession(result)) {
             result = reopenAndRetry(path);
         }
         if (result == null || needsNewSession(result)) {
-            session.relogin(generation);
+            session.relogin();
             opener.reopen();
             result = get(path);
         }

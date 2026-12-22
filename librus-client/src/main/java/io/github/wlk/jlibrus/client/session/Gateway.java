@@ -69,10 +69,10 @@ public final class Gateway {
     }
 
     private HttpResult postWithRenewal(String resource) {
-        int generation = session.ensureLoggedIn();
+        session.ensureLoggedIn();
         HttpResult result = postOnce(resource);
         if (isExpired(result)) {
-            session.renew(generation);
+            session.renew();
             result = postOnce(resource);
         }
         return result;
@@ -83,10 +83,10 @@ public final class Gateway {
     }
 
     private JsonNode call(String resource, Supplier<HttpResult> request) {
-        int generation = session.ensureLoggedIn();
+        session.ensureLoggedIn();
         HttpResult result = request.get();
         if (isExpired(result)) {
-            result = renewAndRetry(generation, request);
+            result = renewAndRetry(request);
         }
         if (isExpired(result)) {
             throw new LibrusException.SessionExpired("Librus keeps rejecting the session for " + resource);
@@ -95,11 +95,11 @@ public final class Gateway {
     }
 
     /** Renews and retries; a refreshed token that is still rejected gets one password login, never a second. */
-    private HttpResult renewAndRetry(int generation, Supplier<HttpResult> request) {
-        SynergiaSession.Renewal renewal = session.renew(generation);
+    private HttpResult renewAndRetry(Supplier<HttpResult> request) {
+        boolean passwordLogin = session.renew();
         HttpResult result = request.get();
-        if (isExpired(result) && !renewal.passwordLogin()) {
-            session.relogin(renewal.generation());
+        if (isExpired(result) && !passwordLogin) {
+            session.relogin();
             result = request.get();
         }
         return result;

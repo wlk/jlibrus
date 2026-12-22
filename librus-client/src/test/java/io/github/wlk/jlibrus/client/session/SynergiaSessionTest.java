@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Renewal, single-flight generations and login backoff. */
+/** Renewal and login backoff. */
 class SynergiaSessionTest {
 
     private final ScriptedServer server = new ScriptedServer();
@@ -60,19 +60,23 @@ class SynergiaSessionTest {
     }
 
     @Test
-    void generationsIncreaseAndStaleCallersDoNotRenewTwice() {
+    void aSessionLogsInOnceRenewsByRefreshingAndLogsInAgainOnRelogin() {
         server.happyLogin("DZIENNIKSID=d; Path=/", token()).on("/refreshToken", s -> Reply.cookies(200, "", token()));
         SynergiaSession session = session();
 
-        int first = session.ensureLoggedIn();
-        assertThat(session.ensureLoggedIn()).isEqualTo(first);
-        int second = session.renew(first).generation();
-        assertThat(second).isEqualTo(first + 1);
-        assertThat(session.renew(first)).isEqualTo(new SynergiaSession.Renewal(second, false));
-        assertThat(session.relogin(first)).isEqualTo(second);
+        session.ensureLoggedIn();
+        session.ensureLoggedIn();
+        assertThat(credentialPosts()).isEqualTo(1);
+        assertThat(session.renew()).as("a refreshed token is not a password login").isFalse();
         assertThat(server.count("/refreshToken")).isEqualTo(1);
-        assertThat(session.relogin(second)).isEqualTo(second + 1);
+        assertThat(credentialPosts()).isEqualTo(1);
+        session.relogin();
+        assertThat(credentialPosts()).isEqualTo(2);
         assertThat(session.login()).isEqualTo("1u");
+    }
+
+    private long credentialPosts() {
+        return server.seen().stream().filter(s -> "POST".equals(s.method())).count();
     }
 
     @Test
@@ -80,19 +84,17 @@ class SynergiaSessionTest {
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=same; Path=/")
                 .on("/refreshToken", Reply.cookies(200, "", "oauth_token=same; Path=/"));
         SynergiaSession session = session();
-        int first = session.ensureLoggedIn();
+        session.ensureLoggedIn();
 
-        SynergiaSession.Renewal renewed = session.renew(first);
-
-        assertThat(renewed).isEqualTo(new SynergiaSession.Renewal(first + 1, true));
-        assertThat(server.seen()).filteredOn(s -> "POST".equals(s.method())).hasSize(2);
+        assertThat(session.renew()).isTrue();
+        assertThat(credentialPosts()).isEqualTo(2);
     }
 
     @Test
     void renewBeforeAnyLoginLogsIn() {
         server.happyLogin("DZIENNIKSID=d; Path=/", token());
 
-        assertThat(session().renew(0)).isEqualTo(new SynergiaSession.Renewal(1, true));
+        assertThat(session().renew()).isTrue();
         assertThat(server.count("/refreshToken")).isZero();
     }
 
@@ -131,7 +133,8 @@ class SynergiaSessionTest {
         assertThatThrownBy(session::ensureLoggedIn).isInstanceOf(LibrusException.InvalidCredentials.class);
         now.set(now.get().plus(LoginBackoff.FIRST));
 
-        assertThat(session.ensureLoggedIn()).isEqualTo(1);
+        session.ensureLoggedIn();
+        assertThat(posts).hasValue(2);
     }
 
     @Test

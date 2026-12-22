@@ -11,9 +11,10 @@ import java.time.Instant;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Keeps one account's Synergia session alive. Renewal is single-flight: concurrent callers that saw the same
- * expired generation trigger one renewal. Renewal tries {@code /refreshToken} first and falls back to a full
- * password login. Failed logins back off exponentially so a wrong password never hammers Librus.
+ * Keeps one account's Synergia session alive. Requests run one at a time per account ({@link #exclusive}), and a
+ * rejected request renews the session inside that work, so no other request sees the expired one. Renewal tries
+ * {@code /refreshToken} first and falls back to a full password login. Failed logins back off exponentially so a
+ * wrong password never hammers Librus.
  */
 public final class SynergiaSession {
 
@@ -26,7 +27,6 @@ public final class SynergiaSession {
     /** One request (including its renewal and retry) at a time per account: Librus dislikes parallel calls. */
     private final ReentrantLock requests = new ReentrantLock(true);
 
-    private int generation;
     private boolean loggedIn;
     private LoginBackoff backoff = LoginBackoff.NONE;
 
@@ -65,58 +65,45 @@ public final class SynergiaSession {
         }
     }
 
-    /** Logs in when no session exists yet; returns the current session generation. */
-    public int ensureLoggedIn() {
+    /** Logs in when no session exists yet. */
+    public void ensureLoggedIn() {
         lock.lock();
         try {
             if (!loggedIn) {
                 passwordLogin();
             }
-            return generation;
         } finally {
             lock.unlock();
         }
     }
 
     /**
-     * What {@link #renew} did.
+     * Called after a request was rejected, inside the {@link #exclusive} work that made it. Refreshes the token, or
+     * logs in again when refreshing fails.
      *
-     * @param generation    the session generation now current
-     * @param passwordLogin whether this renewal was a full password login (so another one cannot help)
+     * @return whether this renewal was a full password login (so another one cannot help)
      */
-    public record Renewal(int generation, boolean passwordLogin) {
-    }
-
-    /**
-     * Called after a request made with {@code seenGeneration} was rejected. Refreshes the token, or logs in
-     * again when refreshing fails. No-op if someone else already renewed.
-     */
-    public Renewal renew(int seenGeneration) {
+    public boolean renew() {
         lock.lock();
         try {
-            if (seenGeneration != generation && loggedIn) {
-                return new Renewal(generation, false);
-            }
             if (refreshToken()) {
-                generation++;
-                return new Renewal(generation, false);
+                return false;
             }
             passwordLogin();
-            return new Renewal(generation, true);
+            return true;
         } finally {
             lock.unlock();
         }
     }
 
-    /** Full password login regardless of refresh state (used when a refreshed token is still rejected). */
-    public int relogin(int seenGeneration) {
+    /**
+     * Full password login regardless of refresh state (used when a refreshed token is still rejected), inside the
+     * {@link #exclusive} work whose request was rejected.
+     */
+    public void relogin() {
         lock.lock();
         try {
-            if (seenGeneration != generation && loggedIn) {
-                return generation;
-            }
             passwordLogin();
-            return generation;
         } finally {
             lock.unlock();
         }
@@ -144,7 +131,6 @@ public final class SynergiaSession {
             throw e;
         }
         loggedIn = true;
-        generation++;
         backoff = LoginBackoff.NONE;
     }
 }
