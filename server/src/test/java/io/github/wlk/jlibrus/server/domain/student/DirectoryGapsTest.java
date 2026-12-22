@@ -35,7 +35,7 @@ class DirectoryGapsTest {
         StudentRecords known = with(sample.grades(), sample.attendances().subList(0, 2), sample.events(), sample.notes());
         assertThat(DirectoryGaps.stale(directory, known)).isFalse();
         assertThat(DirectoryGaps.stale(directory, sample)).isTrue();
-        assertThat(DirectoryGaps.stale(directory, StudentRecords.empty())).isFalse();
+        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(), List.of()))).isFalse();
     }
 
     @Test

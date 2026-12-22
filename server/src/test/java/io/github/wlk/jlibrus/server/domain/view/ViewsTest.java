@@ -138,7 +138,7 @@ class ViewsTest {
     }
 
     @Test
-    void attendanceReportCarriesJustificationsAndTripsAreListed() {
+    void attendanceReportCarriesJustifications() {
         RecordViews.AttendanceReport report = RecordViews.attendance(directory, records.attendances(), records.justifications());
 
         assertThat(report.justifications()).singleElement().satisfies(j -> {
@@ -146,7 +146,5 @@ class ViewsTest {
             assertThat(j.justifiedAbsences()).isEqualTo(2);
             assertThat(j.teachers()).containsExactly("Anna Nowak");
         });
-        assertThat(RecordViews.trips(records.trips())).singleElement()
-                .satisfies(t -> assertThat(t.destination()).isEqualTo("Teatr Lalek"));
     }
 }

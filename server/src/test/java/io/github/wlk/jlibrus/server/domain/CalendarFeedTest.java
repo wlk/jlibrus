@@ -52,7 +52,7 @@ class CalendarFeedTest {
         AgendaItem lesson = item("l", EntryType.LESSON, "Matematyka");
         AgendaItem homework = item("h", EntryType.HOMEWORK, "Karta pracy");
 
-        assertThat(feed.events(List.of(read("ola", "Ola", test, lesson, homework)), false)).containsExactly(
+        assertThat(feed.events(List.of(read("Ola", test, lesson, homework)), false)).containsExactly(
                 new CalendarItem("t", "Sprawdzian", "detail of t", "s. 12", "EVENT", When.AllDay.single(DAY)),
                 new CalendarItem("h", "Karta pracy", "detail of h", "s. 12", "HOMEWORK", When.AllDay.single(DAY)));
     }
@@ -60,8 +60,8 @@ class CalendarFeedTest {
     @Test
     void feedOfSeveralChildrenNamesTheChildInEachEvent() {
         CalendarFeed feed = feed(Set.of(EntryType.EVENT));
-        List<FeedSources.Read> reads = List.of(read("ola", "Ola", item("a", EntryType.EVENT, "Sprawdzian")),
-                read("janek", "Janek", item("b", EntryType.EVENT, "Kartkówka")));
+        List<FeedSources.Read> reads = List.of(read("Ola", item("a", EntryType.EVENT, "Sprawdzian")),
+                read("Janek", item("b", EntryType.EVENT, "Kartkówka")));
 
         assertThat(feed.events(reads, true)).extracting(CalendarItem::summary)
                 .containsExactly("Ola: Sprawdzian", "Janek: Kartkówka");
@@ -73,12 +73,12 @@ class CalendarFeedTest {
         return new CalendarFeed("id", "Feed", TOKEN, Set.of(), types, T0);
     }
 
-    private static FeedSources.Read read(String childId, String name, AgendaItem... items) {
-        return new FeedSources.Read(childId, name, List.of(items));
+    private static FeedSources.Read read(String name, AgendaItem... items) {
+        return new FeedSources.Read(name, List.of(items));
     }
 
     private static AgendaItem item(String uid, EntryType type, String title) {
-        return new AgendaItem(uid, "ola", type, title, "detail of " + uid, "Matematyka", "s. 12",
+        return new AgendaItem(uid, type, title, "detail of " + uid, "Matematyka", "s. 12",
                 When.AllDay.single(DAY));
     }
 }

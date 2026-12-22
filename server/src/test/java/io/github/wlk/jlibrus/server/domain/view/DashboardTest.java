@@ -79,6 +79,6 @@ class DashboardTest {
     }
 
     private static AgendaItem item(String uid, EntryType type) {
-        return new AgendaItem(uid, "ola", type, uid, null, null, null, When.AllDay.single(TODAY.plusDays(1)));
+        return new AgendaItem(uid, type, uid, null, null, null, When.AllDay.single(TODAY.plusDays(1)));
     }
 }

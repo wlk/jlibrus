@@ -50,9 +50,4 @@ public record StudentRecords(List<Grade> grades, List<BehaviourPoint> behaviour,
         }
         return grade.addedAt() == null ? null : grade.addedAt().toLocalDate();
     }
-
-    public static StudentRecords empty() {
-        return new StudentRecords(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(), List.of(), List.of(), Optional.empty(), List.of(), List.of(), List.of());
-    }
 }

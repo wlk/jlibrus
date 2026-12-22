@@ -64,7 +64,7 @@ public final class AgendaBuilder {
         String category = directory.eventCategoryName(event.categoryId());
         String subject = directory.subjectName(event.subjectId());
         String title = join(" – ", category, subject);
-        return new AgendaItem(uid(EntryType.EVENT, String.valueOf(event.id())), childId, EntryType.EVENT,
+        return new AgendaItem(uid(EntryType.EVENT, String.valueOf(event.id())), EntryType.EVENT,
                 title.isEmpty() ? event.content() : title, event.content(), blankToNull(subject),
                 null, eventTiming(event));
     }
@@ -98,7 +98,7 @@ public final class AgendaBuilder {
 
     AgendaItem homework(Homework homework) {
         String teacher = directory.personName(homework.teacherId());
-        return new AgendaItem(uid(EntryType.HOMEWORK, String.valueOf(homework.id())), childId, EntryType.HOMEWORK,
+        return new AgendaItem(uid(EntryType.HOMEWORK, String.valueOf(homework.id())), EntryType.HOMEWORK,
                 Texts.get("homework", locale) + ": " + homework.topic(),
                 join("\n", homework.text(), teacher), null, null, When.AllDay.single(homework.dueOn()));
     }
@@ -106,14 +106,13 @@ public final class AgendaBuilder {
     AgendaItem meeting(ParentMeeting meeting) {
         When when = meeting.time() == null ? When.AllDay.single(meeting.date())
                 : new When.Timed(meeting.date().atTime(meeting.time()), meeting.date().atTime(meeting.time()).plusHours(1));
-        return new AgendaItem(uid(EntryType.PARENT_MEETING, String.valueOf(meeting.id())), childId,
-                EntryType.PARENT_MEETING, meeting.name(),
-                join("\n", meeting.topic(), directory.personName(meeting.teacherId())), null,
+        return new AgendaItem(uid(EntryType.PARENT_MEETING, String.valueOf(meeting.id())), EntryType.PARENT_MEETING,
+                meeting.name(), join("\n", meeting.topic(), directory.personName(meeting.teacherId())), null,
                 blankToNull(meeting.room()), when);
     }
 
     AgendaItem freeDay(FreeDay day) {
-        return new AgendaItem(uid(EntryType.FREE_DAY, String.valueOf(day.id())), childId, EntryType.FREE_DAY,
+        return new AgendaItem(uid(EntryType.FREE_DAY, String.valueOf(day.id())), EntryType.FREE_DAY,
                 day.name(), null, null, null, new When.AllDay(day.from(), lastDay(day.from(), day.to())));
     }
 
@@ -123,15 +122,14 @@ public final class AgendaBuilder {
         When when = to.equals(absence.from())
                 ? timed(absence.from(), absence.timeFrom(), absence.timeTo()).orElse(allDay)
                 : allDay;
-        return new AgendaItem(uid(EntryType.TEACHER_ABSENCE, String.valueOf(absence.id())), childId,
-                EntryType.TEACHER_ABSENCE,
+        return new AgendaItem(uid(EntryType.TEACHER_ABSENCE, String.valueOf(absence.id())), EntryType.TEACHER_ABSENCE,
                 Texts.get("teacherAbsent", locale) + ": " + directory.personName(absence.teacherId()),
                 null, null, null, when);
     }
 
     AgendaItem trip(SchoolTrip trip) {
         String detail = join(" · ", trip.route(), trip.transport(), trip.coordinator());
-        return new AgendaItem(uid(EntryType.SCHOOL_TRIP, String.valueOf(trip.id())), childId, EntryType.SCHOOL_TRIP,
+        return new AgendaItem(uid(EntryType.SCHOOL_TRIP, String.valueOf(trip.id())), EntryType.SCHOOL_TRIP,
                 Texts.get("trip", locale) + ": " + trip.destination(), blankToNull(detail), null, null,
                 new When.AllDay(trip.from(), lastDay(trip.from(), trip.to())));
     }
@@ -147,13 +145,13 @@ public final class AgendaBuilder {
                 entry.originalTeacher() == null ? null : entry.originalTeacher() + " → " + entry.teacherName(),
                 entry.movedToDate() == null ? null : entry.movedToDate() + " (" + entry.movedToLessonNo() + ")");
         return new AgendaItem(uid(EntryType.TIMETABLE_CHANGE, entry.date() + "-" + entry.lessonNo() + "-" + entry.status()),
-                childId, EntryType.TIMETABLE_CHANGE, prefix + ": " + entry.subjectName(), blankToNull(detail),
+                EntryType.TIMETABLE_CHANGE, prefix + ": " + entry.subjectName(), blankToNull(detail),
                 blankToNull(entry.subjectName()), blankToNull(directory.classroomName(entry.classroomId())),
                 lessonTiming(entry));
     }
 
     AgendaItem lesson(TimetableEntry entry) {
-        return new AgendaItem(uid(EntryType.LESSON, entry.date() + "-" + entry.lessonNo()), childId, EntryType.LESSON,
+        return new AgendaItem(uid(EntryType.LESSON, entry.date() + "-" + entry.lessonNo()), EntryType.LESSON,
                 entry.subjectName(), blankToNull(entry.teacherName()), blankToNull(entry.subjectName()),
                 blankToNull(directory.classroomName(entry.classroomId())), lessonTiming(entry));
     }

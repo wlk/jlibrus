@@ -18,7 +18,7 @@ public final class FeedSources {
     }
 
     /** A child whose agenda was read. */
-    public record Read(String childId, String name, List<AgendaItem> items) implements Source {
+    public record Read(String name, List<AgendaItem> items) implements Source {
         public Read {
             items = List.copyOf(items);
         }

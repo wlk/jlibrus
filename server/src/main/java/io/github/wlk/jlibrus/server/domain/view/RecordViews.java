@@ -11,7 +11,6 @@ import io.github.wlk.jlibrus.client.model.JustificationStatus;
 import io.github.wlk.jlibrus.client.model.LessonStatus;
 import io.github.wlk.jlibrus.client.model.Note;
 import io.github.wlk.jlibrus.client.model.NotePolarity;
-import io.github.wlk.jlibrus.client.model.SchoolTrip;
 import io.github.wlk.jlibrus.client.model.TimetableEntry;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
@@ -45,10 +44,6 @@ public final class RecordViews {
     public record JustificationView(long id, JustificationStatus status, String message, LocalDateTime postedAt,
                                     LocalDate from, LocalDate to, int justifiedAbsences, boolean hasAttachment,
                                     List<String> teachers) {
-    }
-
-    public record TripView(long id, String destination, String route, String transport, LocalDate from, LocalDate to,
-                           String coordinator) {
     }
 
     public record LessonView(LocalDate date, int lessonNo, LocalTime from, LocalTime to, String subject, String teacher,
@@ -103,11 +98,6 @@ public final class RecordViews {
                 type == null ? "" : type.name(), type == null ? "" : type.shortName(), directory.attendanceKind(a.typeId()),
                 directory.personName(a.teacherId()),
                 type == null || type.colorRgb().isBlank() ? null : "#" + type.colorRgb());
-    }
-
-    public static List<TripView> trips(List<SchoolTrip> trips) {
-        return trips.stream().map(t -> new TripView(t.id(), t.destination(), t.route(), t.transport(), t.from(), t.to(),
-                t.coordinator())).toList();
     }
 
     public static List<LessonView> lessons(Directory directory, List<TimetableEntry> entries) {
