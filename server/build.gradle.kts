@@ -81,8 +81,3 @@ pitest {
             "io.github.wlk.jlibrus.server.api.ErrorMapperTest"))
     mutationThreshold.set(88)
 }
-
-tasks.named<io.github.wlk.jlibrus.gradle.CrapCheckTask>("crapCheck") {
-    // Generated/framework glue is excluded; everything else must stay under CRAP 10.
-    excludedClassPrefixes.set(listOf("io.github.wlk.jlibrus.server.Main"))
-}
