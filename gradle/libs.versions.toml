@@ -3,7 +3,7 @@ quarkus = "4.0.2.1"
 # Security pins for transitive dependencies that plugins or the Quarkus platform hold back (see docs/ub-log.md).
 jacksonPatched = "2.23.0"
 guavaPatched = "33.8.0-jre"
-orgJsonPatched = "20260814"
+orgJsonPatched = "20261213"
 jackson = "2.23.1"
 junit = "6.1.3"
 assertj = "3.27.7"
