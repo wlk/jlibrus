@@ -79,7 +79,7 @@ services:
   # Catches outgoing e-mail locally: web UI on http://localhost:8025 (loopback only - summaries contain
   # children's data). Point SMTP_* at a real server in production.
   mailpit:
-    image: axllent/mailpit:v1.34
+    image: axllent/mailpit:v1.35
     restart: unless-stopped
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
