@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SummaryWindowTest {
 
@@ -73,6 +74,14 @@ class SummaryWindowTest {
     @Test
     void frequencyParsesCaseInsensitively() {
         assertThat(Frequency.parse(" weekly ")).isEqualTo(Frequency.WEEKLY);
+    }
+
+    @Test
+    void aMissingOrUnknownFrequencyIsRefusedWithoutNamingInternals() {
+        assertThatThrownBy(() -> Frequency.parse(null)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Frequency is required");
+        assertThatThrownBy(() -> Frequency.parse("yearly")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown frequency: yearly");
     }
 
     @Test
