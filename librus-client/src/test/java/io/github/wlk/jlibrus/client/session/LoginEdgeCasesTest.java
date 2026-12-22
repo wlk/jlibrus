@@ -150,6 +150,16 @@ class LoginEdgeCasesTest {
     }
 
     @Test
+    void aRedirectToAnAddressWithoutAPathIsAProtocolError() {
+        server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
+                ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"/OAuth/Authorization/2FA\"}")
+                : Reply.redirect("mailto:someone@example.com"));
+
+        assertThatThrownBy(this::login).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageNotContaining("someone");
+    }
+
+    @Test
     void aContinuationThatCannotBeReadIsAProtocolError() {
         server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
                 ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"/next step\"}") : Reply.html(200, "form"));
