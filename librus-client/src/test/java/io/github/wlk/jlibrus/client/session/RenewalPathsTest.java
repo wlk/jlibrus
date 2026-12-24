@@ -114,6 +114,40 @@ class RenewalPathsTest {
     }
 
     @Test
+    void loginPageAfterRenewalIsAnExpiredSessionNotAMarkedNotice() {
+        loginWithRefreshingTokens()
+                .on("/gateway/api/2.0/SchoolNotices/MarkAsRead/z", Reply.html(200, "\n<!DOCTYPE html><html>login</html>"));
+        LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
+                .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+
+        assertThatThrownBy(() -> account.markAnnouncementRead("z")).isInstanceOf(LibrusException.SessionExpired.class);
+        assertThat(server.count("/gateway/api/2.0/SchoolNotices/MarkAsRead/z")).isEqualTo(2);
+        assertThat(posts()).as("no password login beyond the first").isEqualTo(1);
+    }
+
+    @Test
+    void errorPageIsReportedByItsStatusNotAsAnExpiredSession() {
+        loginWithRefreshingTokens()
+                .on("/gateway/api/2.0/SchoolNotices/MarkAsRead/down", Reply.html(503, "<html>przerwa</html>"));
+        LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
+                .endpoints(LibrusEndpoints.singleHost(server.base())).build();
+
+        assertThatThrownBy(() -> account.markAnnouncementRead("down")).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageContaining("HTTP 503");
+        assertThat(server.count("/refreshToken")).isZero();
+    }
+
+    @ParameterizedTest(name = "HTTP {0}, body \"{1}\"")
+    @CsvSource({"200, ''", "204, ''", "200, OK"})
+    void postAnsweredWithoutJsonThatIsNoPageStillCounts(int status, String body) {
+        loginWithRefreshingTokens().on("/gateway/api/2.0/SchoolNotices/MarkAsRead/blank", Reply.html(status, body));
+
+        assertThat(new Gateway(session(), new ObjectMapper()).post("SchoolNotices/MarkAsRead/blank").status())
+                .isEqualTo(status);
+        assertThat(posts()).as("no password login beyond the first").isEqualTo(1);
+    }
+
+    @Test
     void acceptedPostIsSentOnceWithoutRenewal() {
         loginWithRefreshingTokens().on("/gateway/api/2.0/SchoolNotices/MarkAsRead/y", Reply.json(200, "{}"));
 

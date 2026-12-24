@@ -63,7 +63,12 @@ public final class Gateway {
                 session.http().postJson(session.endpoints().gateway(resource), "{}")));
     }
 
-    /** POST without body to an idempotent action such as {@code SchoolNotices/MarkAsRead/{id}}. */
+    /**
+     * POST without body to an idempotent action such as {@code SchoolNotices/MarkAsRead/{id}}. A success without
+     * JSON counts, because Librus may confirm an action with an empty body; only a page after the renewal does not.
+     *
+     * @throws LibrusException.SessionExpired when the renewed session still gets a page (the login page)
+     */
     public HttpResult post(String resource) {
         return session.exclusive(() -> postWithRenewal(resource));
     }
@@ -74,6 +79,9 @@ public final class Gateway {
         if (isExpired(result)) {
             session.renew();
             result = postOnce(resource);
+        }
+        if (isPage(result)) {
+            throw stillExpired(resource);
         }
         return result;
     }
@@ -89,9 +97,13 @@ public final class Gateway {
             result = renewAndRetry(request);
         }
         if (isExpired(result)) {
-            throw new LibrusException.SessionExpired("Librus keeps rejecting the session for " + resource);
+            throw stillExpired(resource);
         }
         return classify(resource, result);
+    }
+
+    private static LibrusException.SessionExpired stillExpired(String resource) {
+        return new LibrusException.SessionExpired("Librus keeps rejecting the session for " + resource);
     }
 
     /** Renews and retries; a refreshed token that is still rejected gets one password login, never a second. */
@@ -115,6 +127,10 @@ public final class Gateway {
             return !isInsufficientScopes(result);
         }
         return result.isSuccess() && !result.looksLikeJson();
+    }
+
+    private static boolean isPage(HttpResult result) {
+        return result.isSuccess() && result.body().stripLeading().startsWith("<");
     }
 
     private static boolean isInsufficientScopes(HttpResult result) {
