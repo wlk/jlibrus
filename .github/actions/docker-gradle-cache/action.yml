@@ -1,0 +1,28 @@
+name: Gradle cache for the Docker build
+description: >-
+  Collects the dependencies the Dockerfile's build stage needs, taken from the Gradle cache of earlier runs where it
+  has them. Pass the path to docker/build-push-action as build-contexts "gradle-cache=<path>".
+outputs:
+  path:
+    description: Directory for the Dockerfile's gradle-cache stage
+    value: ${{ steps.collect.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '25'
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+    # The tasks of the Dockerfile's dependency layer: only what the restored cache lacks is downloaded.
+    - shell: bash
+      run: ./gradlew resolveDependencies :server:quarkusBuildAppModel --console=plain
+    # Hard links, so nothing is copied; Gradle asks for a read-only cache without lock files and gc.properties.
+    - id: collect
+      shell: bash
+      run: |
+        cache="$RUNNER_TEMP/gradle-cache"
+        mkdir "$cache"
+        cp -al "$HOME/.gradle/caches/modules-2" "$cache/"
+        find "$cache" \( -name '*.lock' -o -name gc.properties \) -delete
+        echo "path=$cache" >> "$GITHUB_OUTPUT"

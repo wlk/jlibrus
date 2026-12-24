@@ -1,6 +1,7 @@
 /build
 /*/build
 **/.gradle
+**/.kotlin
 .git
 .idea
 .vscode
