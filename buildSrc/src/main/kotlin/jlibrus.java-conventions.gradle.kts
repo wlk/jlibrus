@@ -57,7 +57,6 @@ val crapCheck = tasks.register<CrapCheckTask>("crapCheck") {
     dependsOn(tasks.named("jacocoTestReport"))
     jacocoXml.set(layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml"))
     threshold.set(10.0)
-    excludedClassPrefixes.convention(emptyList())
 }
 
 tasks.named("check") {

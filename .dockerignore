@@ -1,6 +1,5 @@
 /build
 /*/build
-/buildSrc/build
 **/.gradle
 .git
 .idea

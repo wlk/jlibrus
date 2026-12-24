@@ -31,7 +31,6 @@ dependencies {
     testImplementation("io.quarkus:quarkus-jacoco")
     testImplementation("io.rest-assured:rest-assured")
     testImplementation(project(":librus-mock"))
-    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.testcontainers.postgres)
     testImplementation(libs.testcontainers.junit)
 }

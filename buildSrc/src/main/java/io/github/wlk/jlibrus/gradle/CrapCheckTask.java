@@ -3,7 +3,6 @@ package io.github.wlk.jlibrus.gradle;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.RegularFileProperty;
-import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
@@ -28,19 +27,13 @@ public abstract class CrapCheckTask extends DefaultTask {
     @Input
     public abstract Property<Double> getThreshold();
 
-    @Input
-    public abstract ListProperty<String> getExcludedClassPrefixes();
-
     @TaskAction
     public void check() throws IOException {
         List<MethodCrap> methods;
         try (InputStream in = Files.newInputStream(getJacocoXml().get().getAsFile().toPath())) {
             methods = CrapCalculator.fromJacocoXml(in);
         }
-        List<String> excluded = getExcludedClassPrefixes().get();
-        List<MethodCrap> offenders = CrapCalculator.offenders(methods, getThreshold().get()).stream()
-                .filter(m -> excluded.stream().noneMatch(m.className()::startsWith))
-                .toList();
+        List<MethodCrap> offenders = CrapCalculator.offenders(methods, getThreshold().get());
         getLogger().lifecycle("CRAP check: {} methods analysed, {} at or above {}",
                 methods.size(), offenders.size(), getThreshold().get());
         offenders.forEach(m -> getLogger().error("  " + m.describe()));
