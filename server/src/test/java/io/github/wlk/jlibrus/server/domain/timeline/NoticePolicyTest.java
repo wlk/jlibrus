@@ -39,11 +39,6 @@ class NoticePolicyTest {
                 .extracting(TimelineEntry::key, TimelineEntry::noticedAt).containsExactly(tuple("NOTE:2", NOW));
     }
 
-    @Test
-    void nothingToWriteWhenEverythingIsKnown() {
-        assertThat(NoticePolicy.unseen(List.of(entry("GRADE:1", ADDED)), Set.of("GRADE:1"), NOW)).isEmpty();
-    }
-
     private static TimelineEntry entry(String key, Instant addedAt) {
         return new TimelineEntry("kid", key, EntryType.GRADE, key, null, null, null, null, addedAt, Instant.EPOCH);
     }

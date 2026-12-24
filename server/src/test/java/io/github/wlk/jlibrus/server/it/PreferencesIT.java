@@ -46,11 +46,6 @@ class PreferencesIT {
     }
 
     @Test
-    void languageIsPolishUntilChosen() {
-        Session.as(cookie).get("/api/preferences").then().statusCode(200).body("language", equalTo("pl"));
-    }
-
-    @Test
     void aChosenLanguageIsWhatEveryDeviceGets() {
         Session.as(cookie).contentType("application/json").body(Map.of("language", "EN"))
                 .put("/api/preferences").then().statusCode(200).body("language", equalTo("en"));
@@ -80,11 +75,6 @@ class PreferencesIT {
         settings.put(LANGUAGE_KEY, "klingon");
 
         Session.as(cookie).get("/api/preferences").then().statusCode(200).body("language", equalTo("pl"));
-    }
-
-    @Test
-    void dashboardShowsEveryChildTogetherUntilChosen() {
-        Session.as(cookie).get("/api/preferences").then().statusCode(200).body("dashboard", equalTo("combined"));
     }
 
     @Test

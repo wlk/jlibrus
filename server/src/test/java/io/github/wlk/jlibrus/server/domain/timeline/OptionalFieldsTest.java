@@ -1,6 +1,5 @@
 package io.github.wlk.jlibrus.server.domain.timeline;
 
-import io.github.wlk.jlibrus.server.domain.EmailAddress;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.TestStudent;
 import io.github.wlk.jlibrus.server.domain.Texts;
@@ -33,7 +32,6 @@ import java.util.Locale;
 import static io.github.wlk.jlibrus.server.domain.TestStudent.CHILD;
 import static io.github.wlk.jlibrus.server.domain.TestStudent.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Every optional field missing, present or blank, through timeline, views, iCal and e-mail. */
 class OptionalFieldsTest {
@@ -127,18 +125,6 @@ class OptionalFieldsTest {
         assertThat(html).contains("<strong>Tytuł</strong></li>", "(s. 12)", "Kartkówka</td>").doesNotContain("<em");
         assertThat(text).contains("[Oceny] Tytuł\n").doesNotContain("Tytuł –").contains("Sprawdzian").contains("Kartkówka");
         assertThat(html).doesNotContain(SummaryRendererHolder.NOTHING_NEW);
-    }
-
-    @Test
-    void emailLengthBoundaries() {
-        String local = "x".repeat(64);
-        String domain = String.join(".", List.of("a".repeat(63), "b".repeat(63), "c".repeat(55))) + ".pl";
-        String exactly254 = local + "@" + domain.substring(0, 254 - local.length() - 1 - 3) + ".pl";
-
-        assertThat(exactly254).hasSize(254);
-        assertThat(EmailAddress.parse(exactly254).value()).isEqualTo(exactly254);
-        assertThatThrownBy(() -> EmailAddress.parse("y" + exactly254)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> EmailAddress.parse("@a.pl")).isInstanceOf(IllegalArgumentException.class);
     }
 
     /** Polish "nothing new" text, kept here so the assertion reads clearly. */

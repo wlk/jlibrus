@@ -25,9 +25,14 @@ class EmailAddressTest {
     }
 
     @Test
-    void rejectsOverlongAddress() {
-        String raw = "a".repeat(250) + "@example.com";
-        assertThatThrownBy(() -> EmailAddress.parse(raw)).isInstanceOf(IllegalArgumentException.class);
+    void acceptsUpTo254Characters() {
+        String longest = "x".repeat(64) + "@" + "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(58) + ".pl";
+        String oneMore = longest.replace(".pl", ".com");
+
+        assertThat(longest).hasSize(254);
+        assertThat(EmailAddress.parse(longest).value()).isEqualTo(longest);
+        assertThatThrownBy(() -> EmailAddress.parse(oneMore)).as("every part is within its own limit")
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
