@@ -145,7 +145,8 @@ public final class MessagesClient {
             throw new LibrusException.ServiceUnavailable("Librus answered HTTP " + result.status()
                     + "; the message may have been sent - check the outbox");
         }
-        JsonNode root = parse(result.body());
+        JsonNode root = Json.parse(json, result.body(), e -> new LibrusException.ProtocolError(
+                "Librus gave an unreadable answer; the message may have been sent - check the outbox", e));
         if (MessageParser.reportsFailure(root)) {
             throw new LibrusException.ProtocolError("Librus reported an error; check the outbox before retrying");
         }

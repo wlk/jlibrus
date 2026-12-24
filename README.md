@@ -98,7 +98,7 @@ Every setting is an environment variable (see [`.env.example`](.env.example)).
 | `APP_TIMEZONE` | `Europe/Warsaw` | School time zone. |
 | `APP_BEHIND_PROXY`, `APP_TRUSTED_PROXIES` | `false`, `127.0.0.1` | Honour `X-Forwarded-*` only from these proxies. |
 | `APP_LOGIN_MAX_FAILURES`, `APP_LOGIN_BLOCK_WINDOW` | `5`, `PT15M` | Login throttling per client (and 4x that globally). |
-| `LIBRUS_ACCOUNT_<n>_LOGIN` / `_PASSWORD` / `_NAME` | – | One block per child; `_NAME` optionally overrides the displayed name. |
+| `LIBRUS_ACCOUNT_<n>_LOGIN` / `_PASSWORD` / `_NAME` | – | One block per child; `_NAME` optionally overrides the displayed name. A block without login or password, or a login used twice, stops the start. |
 | `LIBRUS_MODULE_<NAME>` | `true` | `false` switches a Librus module off, for schools that do not use it (see [Librus modules](#librus-modules)). |
 | `LIBRUS_ENDPOINT_OVERRIDE` | – | Point all Librus hosts to another base URL (the mock). Leave empty for the real Librus. |
 | `LIBRUS_USER_AGENT`, `LIBRUS_REQUEST_TIMEOUT` | browser UA, `PT30S` | HTTP tuning. |

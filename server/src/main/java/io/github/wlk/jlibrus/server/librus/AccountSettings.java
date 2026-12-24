@@ -1,6 +1,7 @@
 package io.github.wlk.jlibrus.server.librus;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,8 +31,8 @@ public record AccountSettings(int index, String login, String password, String l
 
     /**
      * Collects accounts from any key/value source. Keys are normalised (upper case, dots and dashes become
-     * underscores) so {@code librus.account.1.login} in a properties file works too. Incomplete entries are
-     * reported, not silently dropped.
+     * underscores) so {@code librus.account.1.login} in a properties file works too. Incomplete entries and two
+     * accounts with one login are reported, not silently dropped.
      */
     public static List<AccountSettings> parse(Map<String, String> source) {
         Map<Integer, Map<String, String>> byIndex = new TreeMap<>();
@@ -44,7 +45,20 @@ public record AccountSettings(int index, String login, String password, String l
         });
         List<AccountSettings> result = new ArrayList<>();
         byIndex.forEach((index, fields) -> result.add(toSettings(index, fields)));
+        requireDistinctLogins(result);
         return List.copyOf(result);
+    }
+
+    /** The login identifies the child, so a repeated one would silently hide a child. */
+    private static void requireDistinctLogins(List<AccountSettings> accounts) {
+        Map<String, Integer> indexByLogin = new HashMap<>();
+        accounts.forEach(account -> {
+            Integer earlier = indexByLogin.putIfAbsent(account.login(), account.index());
+            if (earlier != null) {
+                throw new IllegalArgumentException("LIBRUS_ACCOUNT_" + earlier + " and LIBRUS_ACCOUNT_" + account.index()
+                        + " have the same _LOGIN; each child needs its own account");
+            }
+        });
     }
 
     /** The key pattern allows 1-3 digits only; the catch guards future pattern changes. */

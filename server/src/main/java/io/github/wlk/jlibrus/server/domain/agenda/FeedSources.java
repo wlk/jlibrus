@@ -71,7 +71,8 @@ public final class FeedSources {
      * "unavailable" is served instead):
      * <ul>
      *   <li>any temporary failure: Librus may answer soon, and leaving the child out would delete its events;</li>
-     *   <li>every included child failing for good: an empty calendar would delete every event;</li>
+     *   <li>no child was read, because each fails for good or none is configured any more: an empty calendar would
+     *   delete every event;</li>
      *   <li>otherwise the children that were read, leaving out those failing for good, so the others stay
      *   current.</li>
      * </ul>
@@ -79,9 +80,6 @@ public final class FeedSources {
     public static Optional<List<Read>> usable(List<Source> sources) {
         boolean temporary = sources.stream().anyMatch(source -> source instanceof Failed failed && failed.temporary());
         List<Read> read = sources.stream().filter(Read.class::isInstance).map(Read.class::cast).toList();
-        if (temporary || (read.isEmpty() && !sources.isEmpty())) {
-            return Optional.empty();
-        }
-        return Optional.of(read);
+        return temporary || read.isEmpty() ? Optional.empty() : Optional.of(read);
     }
 }

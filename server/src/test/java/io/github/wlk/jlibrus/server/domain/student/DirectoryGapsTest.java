@@ -1,16 +1,28 @@
 package io.github.wlk.jlibrus.server.domain.student;
 
+import io.github.wlk.jlibrus.client.model.Announcement;
 import io.github.wlk.jlibrus.client.model.Attendance;
+import io.github.wlk.jlibrus.client.model.BehaviourPoint;
 import io.github.wlk.jlibrus.client.model.CalendarEvent;
+import io.github.wlk.jlibrus.client.model.DescriptiveGrade;
 import io.github.wlk.jlibrus.client.model.Grade;
 import io.github.wlk.jlibrus.client.model.GradeKind;
+import io.github.wlk.jlibrus.client.model.Homework;
 import io.github.wlk.jlibrus.client.model.Note;
 import io.github.wlk.jlibrus.client.model.NotePolarity;
+import io.github.wlk.jlibrus.client.model.ParentMeeting;
+import io.github.wlk.jlibrus.client.model.TeacherAbsence;
 import io.github.wlk.jlibrus.server.domain.TestStudent;
+import io.github.wlk.jlibrus.server.domain.student.DirectoryGap.Kind;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.LongFunction;
+import java.util.stream.Stream;
 
 import static io.github.wlk.jlibrus.server.domain.TestStudent.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,17 +45,61 @@ class DirectoryGapsTest {
     void completeDirectoryHasNoGaps() {
         StudentRecords sample = TestStudent.records();
         StudentRecords known = with(sample.grades(), sample.attendances().subList(0, 2), sample.events(), sample.notes());
-        assertThat(DirectoryGaps.stale(directory, known)).isFalse();
-        assertThat(DirectoryGaps.stale(directory, sample)).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(), List.of()))).isFalse();
+        assertThat(DirectoryGaps.in(directory, known)).isEmpty();
+        assertThat(DirectoryGaps.in(directory, sample)).containsExactly(new DirectoryGap(Kind.LESSON, 999));
+        assertThat(DirectoryGaps.in(directory, with(List.of(), List.of(), List.of(), List.of()))).isEmpty();
     }
 
     @Test
     void unknownGradeReferencesAreGaps() {
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(999, 1L, 11L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, 77L, 11L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, 1L, 77L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, null, null)), List.of(), List.of(), List.of()))).isFalse();
+        List<Grade> grades = List.of(grade(999, 1L, 11L), grade(100, 77L, 11L), grade(100, 1L, 78L), grade(100, null, null));
+
+        assertThat(DirectoryGaps.in(directory, with(grades, List.of(), List.of(), List.of()))).containsExactlyInAnyOrder(
+                new DirectoryGap(Kind.SUBJECT, 999), new DirectoryGap(Kind.GRADE_CATEGORY, 77),
+                new DirectoryGap(Kind.PERSON, 78));
+    }
+
+    /** A timeline entry or agenda item names this person, so a missing one must not be stored as nobody. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("recordsOfTeacher")
+    void unknownPersonIsAGapWhereverARecordNamesOne(String kind, LongFunction<StudentRecords> recordsOf) {
+        assertThat(DirectoryGaps.in(directory, recordsOf.apply(77))).containsExactly(new DirectoryGap(Kind.PERSON, 77));
+        assertThat(DirectoryGaps.in(directory, recordsOf.apply(11))).isEmpty();
+    }
+
+    static Stream<Arguments> recordsOfTeacher() {
+        return Stream.of(
+                named("behaviour", id -> only(List.of(new BehaviourPoint(1, "+5", "x", null, id, 1, null)), List.of(),
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of())),
+                named("attendance", id -> only(List.of(), List.of(new Attendance("a", 500L, TODAY, 1, 1, 100, id, null)),
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of())),
+                named("homework", id -> only(List.of(), List.of(),
+                        List.of(new Homework(1, "x", "x", id, TODAY, TODAY, List.of())), List.of(), List.of(),
+                        List.of(), List.of(), List.of())),
+                named("parent meeting", id -> only(List.of(), List.of(), List.of(),
+                        List.of(new ParentMeeting(1, "x", "x", "14", TODAY, null, id)), List.of(), List.of(), List.of(),
+                        List.of())),
+                named("teacher absence", id -> only(List.of(), List.of(), List.of(), List.of(),
+                        List.of(new TeacherAbsence(1, id, TODAY, TODAY, null, null)), List.of(), List.of(), List.of())),
+                named("announcement", id -> only(List.of(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(new Announcement("nb", "x", "x", TODAY, TODAY, id, null, false)), List.of(), List.of())),
+                named("note", id -> only(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(new Note(1, "x", null, id, TODAY, NotePolarity.NEUTRAL)), List.of())),
+                named("descriptive grade", id -> only(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(), List.of(new DescriptiveGrade("1", 100L, "6", "x", id, TODAY, null, 1, List.of(),
+                                List.of(), DescriptiveGrade.DescriptiveSystem.CLASSIC)))));
+    }
+
+    private static Arguments named(String kind, LongFunction<StudentRecords> recordsOf) {
+        return Arguments.of(kind, recordsOf);
+    }
+
+    private static StudentRecords only(List<BehaviourPoint> behaviour, List<Attendance> attendances,
+                                       List<Homework> homework, List<ParentMeeting> meetings,
+                                       List<TeacherAbsence> absences, List<Announcement> announcements,
+                                       List<Note> notes, List<DescriptiveGrade> descriptive) {
+        return new StudentRecords(List.of(), behaviour, attendances, List.of(), homework, meetings, List.of(), absences,
+                announcements, notes, Optional.empty(), descriptive, List.of(), List.of());
     }
 
     @Test
@@ -55,11 +111,10 @@ class DirectoryGapsTest {
         CalendarEvent unknownSubject = new CalendarEvent(1, "x", TODAY, null, 31L, null, null, null, null, null, null);
         Note unknownNoteCategory = new Note(1, "x", 99L, null, TODAY, NotePolarity.NEUTRAL);
 
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(unknownLesson), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(unknownType), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(noLesson), List.of(), List.of()))).isFalse();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(unknownCategory), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(unknownSubject), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(), List.of(unknownNoteCategory)))).isTrue();
+        assertThat(DirectoryGaps.in(directory, with(List.of(), List.of(unknownLesson, unknownType, noLesson),
+                List.of(unknownCategory, unknownSubject), List.of(unknownNoteCategory)))).containsExactlyInAnyOrder(
+                new DirectoryGap(Kind.LESSON, 777), new DirectoryGap(Kind.ATTENDANCE_TYPE, 555),
+                new DirectoryGap(Kind.EVENT_CATEGORY, 31), new DirectoryGap(Kind.SUBJECT, 31),
+                new DirectoryGap(Kind.NOTE_CATEGORY, 99));
     }
 }

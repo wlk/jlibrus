@@ -9,6 +9,8 @@ import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -142,6 +144,16 @@ class MessagesSendEdgeCasesTest {
 
         assertThatThrownBy(() -> messages.send(message())).isInstanceOf(LibrusException.ServiceUnavailable.class)
                 .hasMessageContaining("outbox");
+        assertThat(server.count("/api/messages")).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<html>przerwa techniczna</html>", "{broken"})
+    void anUnreadableAnswerMayHaveBeenSentAndIsNotRetried(String answer) {
+        server.on("/api/messages", Reply.html(200, answer));
+
+        assertThatThrownBy(() -> messages.send(message())).isInstanceOf(LibrusException.ProtocolError.class)
+                .hasMessageContaining("check the outbox");
         assertThat(server.count("/api/messages")).isEqualTo(1);
     }
 

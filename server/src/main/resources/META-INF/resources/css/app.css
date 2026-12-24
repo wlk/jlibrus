@@ -186,7 +186,7 @@ button, .button {
   text-decoration: none;
 }
 
-button.secondary { background: transparent; color: var(--primary); }
+button.secondary, .button.secondary { background: transparent; color: var(--primary); }
 button.danger { background: var(--danger); border-color: var(--danger); }
 button:disabled { opacity: 0.6; cursor: wait; }
 

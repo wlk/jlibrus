@@ -4,6 +4,7 @@ import io.github.wlk.jlibrus.client.Credentials;
 import io.github.wlk.jlibrus.client.LibrusAccount;
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
 import io.github.wlk.jlibrus.client.http.HttpTransport;
+import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
@@ -17,7 +18,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** The configured children: one Librus account each, identified by its Synergia login. */
+/**
+ * The configured children: one Librus account each, identified by its Synergia login. Made at start, so broken account
+ * settings stop the server instead of failing every request that needs a child.
+ */
+@Startup
 @ApplicationScoped
 public class Children {
 
