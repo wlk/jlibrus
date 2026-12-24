@@ -86,6 +86,21 @@ class PersistenceEdgesTest {
     }
 
     @Test
+    void batchWhoseBinderThrowsIsRolledBackCompletely() {
+        String insert = "INSERT INTO timeline_entry (child_id, entry_key, entry_type, title, noticed_at) VALUES ('kid', ?, 'GRADE', 't', 0)";
+        IllegalStateException failure = new IllegalStateException("cannot bind");
+
+        assertThatThrownBy(() -> jdbc.batch(insert, List.of("ok", "bad"), (s, key) -> {
+            if ("bad".equals(key)) {
+                throw failure;
+            }
+            s.setString(1, key);
+        })).isSameAs(failure);
+
+        assertThat(jdbc.query("SELECT entry_key FROM timeline_entry", s -> { }, r -> r.getString(1))).isEmpty();
+    }
+
+    @Test
     void queryOneMapsOnlyTheFirstRow() {
         String insert = "INSERT INTO timeline_entry (child_id, entry_key, entry_type, title, noticed_at) VALUES ('kid', ?, 'GRADE', 't', 0)";
         jdbc.batch(insert, List.of("a", "b", "c"), (s, key) -> s.setString(1, key));

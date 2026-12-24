@@ -65,7 +65,10 @@ public final class Jdbc {
         }
     }
 
-    /** Executes the same statement for many parameter sets in one transaction; returns rows changed. */
+    /**
+     * Executes the same statement for many parameter sets in one transaction; returns rows changed. Any failure,
+     * the binder's own included, undoes them all: restoring auto-commit would otherwise commit the rows before it.
+     */
     public <T> int batch(String sql, List<T> items, ItemBinder<T> binder) {
         if (items.isEmpty()) {
             return 0;
@@ -81,7 +84,7 @@ public final class Jdbc {
                 }
                 connection.commit();
                 return changed;
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException | Error e) {
                 connection.rollback();
                 throw e;
             } finally {
