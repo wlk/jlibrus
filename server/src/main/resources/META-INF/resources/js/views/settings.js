@@ -92,8 +92,11 @@ function typeChecks(types, selected) {
     h('input', { type: 'checkbox', name: 'type', value: x.id, checked: selected.includes(x.id) }), typeLabel(x.id, lang()))));
 }
 
+// A box for every child, and for each selected id without one (no longer configured, or the children did not load),
+// shown as is. Without its box a save would drop the id, and a feed left with none covers every child.
 function childChecks(selected) {
-  return h('div', { class: 'checks' }, state.children.map((c) => h('label', {},
+  const others = selected.filter((id) => !state.children.some((c) => c.id === id)).map((id) => ({ id, name: id }));
+  return h('div', { class: 'checks' }, [...state.children, ...others].map((c) => h('label', {},
     h('input', { type: 'checkbox', name: 'child', value: c.id, checked: selected.includes(c.id) }), c.name)),
   h('span', { class: 'muted small' }, `(${t('allChildren')} = ∅)`));
 }
