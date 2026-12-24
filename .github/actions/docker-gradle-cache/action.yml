@@ -2,6 +2,12 @@ name: Gradle cache for the Docker build
 description: >-
   Collects the dependencies the Dockerfile's build stage needs, taken from the Gradle cache of earlier runs where it
   has them. Pass the path to docker/build-push-action as build-contexts "gradle-cache=<path>".
+inputs:
+  artifact:
+    description: >-
+      Artifact of this run with the output of this action in an earlier job. It replaces a restored cache that lacks
+      dependencies; without it they are downloaded.
+    default: ''
 outputs:
   path:
     description: Directory for the Dockerfile's gradle-cache stage
@@ -14,17 +20,38 @@ runs:
         distribution: temurin
         java-version: '25'
     - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-    # The tasks of the Dockerfile's dependency layer. Nothing is compiled, as there: compiling would also download what
-    # resolveDependencies forgot, and only builds without this cache, such as a local one, would fail for it.
     # Offline first, because Gradle changes its cache at every online run, also when it downloads nothing, and the
     # layer is reused only for an unchanged cache.
-    - shell: bash
+    - id: restored
+      shell: bash
       run: |
-        tasks=(resolveDependencies :server:quarkusBuildAppModel -x :librus-client:compileJava -x :server:compileJava)
-        ./gradlew --offline "${tasks[@]}" --console=plain || {
-          echo "::notice::The restored Gradle cache lacks dependencies of the Docker build; downloading them"
-          ./gradlew "${tasks[@]}" --console=plain
-        }
+        if "$GITHUB_ACTION_PATH/resolve.sh" --offline; then
+          echo "complete=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "complete=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::The restored Gradle cache lacks dependencies of the Docker build"
+        fi
+    - if: steps.restored.outputs.complete == 'false' && inputs.artifact == ''
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/resolve.sh"'
+    # No cache holds a version that this run introduces, and Maven Central may refuse this runner (429) after it served
+    # the one of the earlier job.
+    - if: steps.restored.outputs.complete == 'false' && inputs.artifact != ''
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/earlier-gradle-cache
+    # In the Gradle home, so that main saves it for later runs. `--stop` returns while the daemon still writes to the old
+    # files, so this waits until its process has ended.
+    - if: steps.restored.outputs.complete == 'false' && inputs.artifact != ''
+      shell: bash
+      run: |
+        daemons=$(pgrep -f GradleDaemon || true)
+        ./gradlew --stop
+        for pid in $daemons; do timeout 60 tail --pid="$pid" -f /dev/null; done
+        rm -rf "$HOME/.gradle/caches/modules-2"
+        mv "$RUNNER_TEMP/earlier-gradle-cache/modules-2" "$HOME/.gradle/caches/"
+        "$GITHUB_ACTION_PATH/resolve.sh" --offline
     # Hard links, so nothing is copied; Gradle asks for a read-only cache without lock files and gc.properties.
     - id: collect
       shell: bash
