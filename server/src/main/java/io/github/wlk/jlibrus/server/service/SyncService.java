@@ -164,7 +164,7 @@ public class SyncService {
         Instant last = directoryRefreshed.getOrDefault(childId, Instant.EPOCH);
         if (DirectoryGaps.stale(directory, records) && last.plus(DIRECTORY_REFRESH_COOLDOWN).isBefore(now)) {
             directoryRefreshed.put(childId, now);
-            data.forgetDirectory(childId);
+            data.forgetDirectoryOf(childId);
             LOG.infof("Reference data of %s was outdated; reloaded", childId);
             return data.directory(childId);
         }

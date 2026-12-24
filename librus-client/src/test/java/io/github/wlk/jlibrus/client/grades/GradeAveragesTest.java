@@ -43,7 +43,7 @@ class GradeAveragesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"np", "+", "-", "bz", "0", "7", "", "nb", "4++"})
+    @ValueSource(strings = {"np", "+", "-", "bz", "0", "7", "", "nb", "4++", "+4-", "-4+"})
     void nonNumericMarksHaveNoValue(String mark) {
         assertThat(SCALE.numeric(mark)).isEmpty();
     }
@@ -89,8 +89,11 @@ class GradeAveragesTest {
 
     @Test
     void scaleIsValidated() {
-        assertThat(new GradeScale(0.33, 0.33).numeric("4+")).hasValue(4.33);
-        assertThatThrownBy(() -> new GradeScale(-0.1, 0.25)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new GradeScale(0.5, 1.0)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new GradeScale(0, 0).numeric("4+")).hasValue(4.0);
+        assertThat(new GradeScale(0.99, 0.99).numeric("4-")).hasValue(3.01);
+        assertThatThrownBy(() -> new GradeScale(1, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GradeScale(0, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GradeScale(-0.01, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GradeScale(0, -0.01)).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -46,7 +46,7 @@ public class LibrusException extends RuntimeException {
         }
     }
 
-    /** This account or school has no access to the requested module (403 / insufficient scopes). */
+    /** This account or school has no access to the requested module (refused with 401, 403 or 404, or a "no access" page). */
     public static final class ModuleUnavailable extends LibrusException {
         public ModuleUnavailable(String message) {
             super(message);

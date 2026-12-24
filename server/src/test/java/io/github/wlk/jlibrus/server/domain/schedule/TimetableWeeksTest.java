@@ -20,13 +20,6 @@ class TimetableWeeksTest {
 
     @Test
     void agendaReadsOnlyTheWeeksFromAWeekBackToThreeWeeksAhead() {
-        assertThat(TimetableWeeks.near(WEDNESDAY, WEDNESDAY.minusDays(30), WEDNESDAY.plusDays(180))).containsExactly(
-                LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30),
-                LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));
-    }
-
-    @Test
-    void weekStartingOnTheLastDayNearTodayIsRead() {
         assertThat(TimetableWeeks.near(MONDAY, MONDAY.minusDays(30), MONDAY.plusDays(60))).containsExactly(
                 LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30),
                 LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 14));

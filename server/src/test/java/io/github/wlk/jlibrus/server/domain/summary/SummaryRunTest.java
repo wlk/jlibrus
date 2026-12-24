@@ -102,13 +102,13 @@ class SummaryRunTest {
     }
 
     @Test
-    void attemptThatThrowsIsRetriedUntilTheLastAttemptEvenPastIt() {
+    void theLastAttemptStaysTheLastEvenPastIt() {
         SummaryRun first = SummaryRun.scheduled(Frequency.DAILY, AT, ZONE, null);
         SummaryRun last = lastAttempt();
 
-        assertThat(first.afterError()).isEqualTo(SummaryRun.Outcome.RETRY);
-        assertThat(last.afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
-        assertThat(last.retried().afterError()).isEqualTo(SummaryRun.Outcome.INCOMPLETE);
+        assertThat(first.isLastAttempt()).isFalse();
+        assertThat(last.isLastAttempt()).isTrue();
+        assertThat(last.retried().isLastAttempt()).isTrue();
     }
 
     @Test

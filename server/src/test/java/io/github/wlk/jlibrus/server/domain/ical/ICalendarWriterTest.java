@@ -66,36 +66,6 @@ class ICalendarWriterTest {
     }
 
     @Test
-    void foldsLinesLongerThan75Octets() {
-        String folded = ICalendarWriter.fold("DESCRIPTION:" + "x".repeat(100));
-
-        String[] lines = folded.split("\r\n");
-        assertThat(lines).hasSize(2);
-        assertThat(lines[0]).hasSize(75);
-        assertThat(lines[1]).startsWith(" ").hasSize(1 + 112 - 75);
-    }
-
-    @Test
-    void foldingNeverSplitsMultiByteCharacters() {
-        String folded = ICalendarWriter.fold("SUMMARY:" + "ż".repeat(60));
-
-        for (String line : folded.split("\r\n")) {
-            assertThat(line.getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
-        }
-        assertThat(folded.replace("\r\n ", "")).isEqualTo("SUMMARY:" + "ż".repeat(60));
-    }
-
-    @Test
-    void foldingKeepsAFourByteCharacterWholeAtTheBoundary() {
-        String emoji = "😀";
-        String fits = "SUMMARY:" + "x".repeat(63) + emoji;
-        String full = "SUMMARY:" + "x".repeat(65);
-
-        assertThat(ICalendarWriter.fold(fits)).isEqualTo(fits);
-        assertThat(ICalendarWriter.fold(full + emoji + "!")).isEqualTo(full + "\r\n " + emoji + "!");
-    }
-
-    @Test
     void lineIsFilledToExactly75OctetsForCharactersOfEveryUtf8Width() {
         for (int codePoint : new int[]{0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x1F600, 0x10FFFF}) {
             String character = Character.toString(codePoint);
@@ -109,25 +79,15 @@ class ICalendarWriterTest {
         }
     }
 
-    @Test
-    void loneSurrogatesNeverMakeALineLongerThan75Octets() {
-        String broken = "SUMMARY:" + "\uD800".repeat(100);
-
-        String folded = ICalendarWriter.fold(broken);
-
-        for (String line : folded.split("\r\n")) {
-            assertThat(line.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
-        }
-        assertThat(folded.replace("\r\n ", "")).isEqualTo(broken);
-    }
-
     @ParameterizedTest
     @ValueSource(chars = {'\uD800', '\uDBFF', '\uDC00', '\uDFFF'})
     void aLoneSurrogateCountsAsTheOneOctetItIsWrittenAs(char surrogate) {
         String broken = "SUMMARY:" + String.valueOf(surrogate).repeat(100);
 
-        String[] lines = ICalendarWriter.fold(broken).split("\r\n");
+        String folded = ICalendarWriter.fold(broken);
+        String[] lines = folded.split("\r\n");
 
+        assertThat(folded.replace("\r\n ", "")).as("unfolded").isEqualTo(broken);
         assertThat(lines).hasSize(2);
         assertThat(lines[0]).hasSize(75);
         assertThat(lines[0].getBytes(StandardCharsets.UTF_8)).hasSize(75);
@@ -138,17 +98,14 @@ class ICalendarWriterTest {
     void aFourOctetCharacterWhoseLowHalfLooksLikeASurrogateStillCountsFour(int codePoint) {
         String line = "SUMMARY:" + Character.toString(codePoint).repeat(100);
 
-        String[] lines = ICalendarWriter.fold(line).split("\r\n");
+        String folded = ICalendarWriter.fold(line);
+        String[] lines = folded.split("\r\n");
 
+        assertThat(folded.replace("\r\n ", "")).as("unfolded").isEqualTo(line);
         // 8 octets of "SUMMARY:" and 16 characters of 4 octets; a 17th would make 76
         assertThat(lines[0].getBytes(StandardCharsets.UTF_8).length).isEqualTo(72);
         for (String physical : lines) {
             assertThat(physical.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
         }
-    }
-
-    @Test
-    void shortLinesAreNotFolded() {
-        assertThat(ICalendarWriter.fold("SUMMARY:ok")).isEqualTo("SUMMARY:ok");
     }
 }

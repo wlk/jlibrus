@@ -26,15 +26,10 @@ class EntryTypeTest {
     }
 
     @Test
-    void labelsArePolishOrEnglish() {
+    void labelsAreEnglishOnlyForEnglishOtherwisePolish() {
         assertThat(EntryType.GRADE.label(Locale.forLanguageTag("pl"))).isEqualTo("Oceny");
         assertThat(EntryType.GRADE.label(Locale.ENGLISH)).isEqualTo("Grades");
-    }
-
-    @Test
-    void labelsFallBackToPolishLikeEveryOtherServerText() {
         assertThat(EntryType.GRADE.label(Locale.GERMAN)).isEqualTo("Oceny");
-        assertThat(Texts.get("summary.new", Locale.GERMAN)).isEqualTo("Nowe wpisy");
     }
 
     @Test

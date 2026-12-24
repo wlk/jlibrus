@@ -3,6 +3,7 @@ package io.github.wlk.jlibrus.server.domain.view;
 import io.github.wlk.jlibrus.client.grades.GradeScale;
 import io.github.wlk.jlibrus.client.model.AttendanceKind;
 import io.github.wlk.jlibrus.client.model.GradeKind;
+import io.github.wlk.jlibrus.client.model.JustificationStatus;
 import io.github.wlk.jlibrus.client.model.LessonStatus;
 import io.github.wlk.jlibrus.server.domain.TestStudent;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaBuilder;
@@ -58,7 +59,7 @@ class ViewsTest {
     }
 
     @Test
-    void attendanceReportCountsKindsAndListsNonPresence() {
+    void attendanceReportCountsKindsAndListsNonPresenceAndJustifications() {
         RecordViews.AttendanceReport report = RecordViews.attendance(directory, records.attendances(), records.justifications());
 
         assertThat(report.stats().lessons()).isEqualTo(3);
@@ -68,6 +69,11 @@ class ViewsTest {
         assertThat(report.absences()).extracting(RecordViews.AttendanceView::id).containsExactly("t1", "t3");
         assertThat(report.absences().getFirst().subject()).isEqualTo("Matematyka");
         assertThat(report.absences().get(1).subject()).isEmpty();
+        assertThat(report.justifications()).singleElement().satisfies(j -> {
+            assertThat(j.status()).isEqualTo(JustificationStatus.ACCEPTED);
+            assertThat(j.justifiedAbsences()).isEqualTo(2);
+            assertThat(j.teachers()).containsExactly("Anna Nowak");
+        });
         assertThat(RecordViews.attendance(directory, List.of(), List.of()).stats().presencePercent()).isNull();
     }
 
@@ -135,16 +141,5 @@ class ViewsTest {
                 .getFirst().grades();
 
         assertThat(grades).extracting(GradeViews.DescriptiveView::date).containsExactly(TODAY, null);
-    }
-
-    @Test
-    void attendanceReportCarriesJustifications() {
-        RecordViews.AttendanceReport report = RecordViews.attendance(directory, records.attendances(), records.justifications());
-
-        assertThat(report.justifications()).singleElement().satisfies(j -> {
-            assertThat(j.status()).isEqualTo(io.github.wlk.jlibrus.client.model.JustificationStatus.ACCEPTED);
-            assertThat(j.justifiedAbsences()).isEqualTo(2);
-            assertThat(j.teachers()).containsExactly("Anna Nowak");
-        });
     }
 }

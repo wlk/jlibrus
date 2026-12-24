@@ -1,4 +1,5 @@
 .gradle/
+.kotlin/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 *.iml
@@ -12,3 +13,4 @@ out/
 data/
 .env
 .claude/settings.local.json
+.claude/worktrees/

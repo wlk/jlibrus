@@ -82,6 +82,9 @@ class MessagesEdgesTest {
         assertThatThrownBy(() -> messages.attachmentLink("x", "1")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> messages.attachmentLink("1", "x")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> messages.open(Mailbox.INBOX, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "../x")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> messages.recipients(new RecipientGroup("a/b", "x")))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(server.seen()).isEmpty();
     }
 

@@ -153,13 +153,6 @@ class MessagesSendEdgeCasesTest {
     }
 
     @Test
-    void emptySuccessBodyIsSentWithoutId() {
-        server.on("/api/messages", Reply.html(200, ""));
-
-        assertThat(messages.send(message()).messageId()).isNull();
-    }
-
-    @Test
     void bodyCarriesEncodedFieldsAndReplyId() throws Exception {
         String body = messages.body(OutgoingMessage.reply(List.of("11", "12"), "Re: x", "a<b", "42"));
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);

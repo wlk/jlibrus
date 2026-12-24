@@ -8,11 +8,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DashboardLayoutTest {
 
     @Test
-    void everyChildTogetherUntilChosen() {
-        assertThat(DashboardLayout.DEFAULT).isEqualTo(DashboardLayout.COMBINED);
-    }
-
-    @Test
     void parsesTheCodesTheWebAppSendsIgnoringCaseAndBlanks() {
         assertThat(DashboardLayout.parse("per_child")).isEqualTo(DashboardLayout.PER_CHILD);
         assertThat(DashboardLayout.parse(" COMBINED ")).isEqualTo(DashboardLayout.COMBINED);

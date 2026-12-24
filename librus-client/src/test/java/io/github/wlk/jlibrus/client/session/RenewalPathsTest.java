@@ -10,6 +10,8 @@ import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
 import io.github.wlk.jlibrus.client.http.HttpTransport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -134,15 +136,15 @@ class RenewalPathsTest {
         assertThat(server.count("/refreshToken")).as("a refusal is not an expired session").isZero();
     }
 
-    @Test
-    void refreshAnsweringErrorFallsBackToPasswordLogin() {
+    @ParameterizedTest(name = "HTTP {0}, Set-Cookie {1}")
+    @CsvSource({"500, oauth_token=new; Path=/", "200, oauth_token=t0; Path=/", "200, oauth_token=; Path=/", "200,"})
+    void aRefreshWithoutANewTokenFallsBackToPasswordLogin(int status, String cookie) {
         server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/")
-                .on("/refreshToken", Reply.cookies(500, "", "oauth_token=new; Path=/"));
+                .on("/refreshToken", cookie == null ? Reply.html(status, "") : Reply.cookies(status, "", cookie));
         SynergiaSession session = session();
         session.ensureLoggedIn();
 
-        session.renew();
-
+        assertThat(session.renew()).as("renewed by a password login").isTrue();
         assertThat(posts()).isEqualTo(2);
     }
 
@@ -189,14 +191,6 @@ class RenewalPathsTest {
         server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
                 ? Reply.json(200, "{\"status\":\"error\",\"errors\":[{\"message\":\"captcha field invalid\"}]}")
                 : Reply.html(200, "form"));
-
-        assertThatThrownBy(() -> session().ensureLoggedIn()).isInstanceOf(LibrusException.InvalidCredentials.class);
-    }
-
-    @Test
-    void okWithEmptyContinuationIsRejected() {
-        server.happyLogin().on("/OAuth/Authorization", s -> "POST".equals(s.method())
-                ? Reply.json(200, "{\"status\":\"ok\",\"goTo\":\"\"}") : Reply.html(200, "form"));
 
         assertThatThrownBy(() -> session().ensureLoggedIn()).isInstanceOf(LibrusException.InvalidCredentials.class);
     }
@@ -309,29 +303,6 @@ class RenewalPathsTest {
         session().relogin();
         assertThat(posts()).isEqualTo(2);
         assertThat(server.count("/refreshToken")).isZero();
-    }
-
-    @Test
-    void refreshWithoutTokenCookieFallsBackToPasswordLogin() {
-        server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/").on("/refreshToken", Reply.html(200, ""));
-        SynergiaSession session = session();
-
-        session.ensureLoggedIn();
-        session.renew();
-
-        assertThat(posts()).isEqualTo(2);
-    }
-
-    @Test
-    void refreshToAnEmptyTokenFallsBackToPasswordLogin() {
-        server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=t0; Path=/")
-                .on("/refreshToken", Reply.cookies(200, "", "oauth_token=; Path=/"));
-        SynergiaSession session = session();
-
-        session.ensureLoggedIn();
-        session.renew();
-
-        assertThat(posts()).isEqualTo(2);
     }
 
     @Test

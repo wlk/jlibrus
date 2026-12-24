@@ -158,7 +158,7 @@ public class SummaryService {
         try {
             return attemptStored(run, syncDegraded);
         } catch (RuntimeException e) {
-            if (run.afterError() == SummaryRun.Outcome.INCOMPLETE) {
+            if (run.isLastAttempt()) {
                 LOG.errorf("%s summaries for %s: attempt %d failed (%s); giving up, this period is not mailed",
                         run.frequency(), run.window(context.zone()).periodKey(), run.attempt(), e.getMessage());
                 forget(run.frequency());

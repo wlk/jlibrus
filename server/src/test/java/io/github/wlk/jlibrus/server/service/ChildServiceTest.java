@@ -14,14 +14,13 @@ import io.github.wlk.jlibrus.server.domain.view.Dashboard;
 import io.github.wlk.jlibrus.server.domain.view.FamilyDashboard;
 import io.github.wlk.jlibrus.server.librus.Children;
 import io.github.wlk.jlibrus.server.librus.LibrusData;
-import io.github.wlk.jlibrus.server.librus.LibrusSettings;
+import io.github.wlk.jlibrus.server.librus.OfflineSettings;
 import io.github.wlk.jlibrus.server.persistence.TimelineRepository;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -31,7 +30,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Handler;
@@ -280,39 +278,6 @@ class ChildServiceTest {
         @Override
         public Instant instant() {
             return Instant.ofEpochMilli(millis.getAndIncrement());
-        }
-    }
-
-    /** Settings of accounts that are never contacted. */
-    private static final class OfflineSettings implements LibrusSettings {
-        @Override
-        public Optional<String> endpointOverride() {
-            return Optional.of("http://127.0.0.1:9");
-        }
-
-        @Override
-        public Optional<String> userAgent() {
-            return Optional.empty();
-        }
-
-        @Override
-        public Duration requestTimeout() {
-            return Duration.ofSeconds(1);
-        }
-
-        @Override
-        public String timezone() {
-            return "Europe/Warsaw";
-        }
-
-        @Override
-        public double gradePlus() {
-            return 0.5;
-        }
-
-        @Override
-        public double gradeMinus() {
-            return 0.25;
         }
     }
 }

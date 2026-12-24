@@ -47,6 +47,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -68,7 +69,8 @@ import static org.hamcrest.Matchers.nullValue;
 /**
  * One part failing must not take the rest down: a child whose Librus login no longer works, or one subscriber whose
  * mail server refuses a summary. Runs in its own application so the failing account's login backoff stays here.
- * Each summary test uses its own frequency, because where the last run ended is kept per frequency.
+ * Subscriptions and what summaries keep per frequency are removed before each test: a run mails every subscriber and
+ * continues where the last run ended.
  */
 @QuarkusTest
 @QuarkusTestResource(MockLibrusResource.class)
@@ -137,6 +139,12 @@ class PartialFailureIT {
     @BeforeEach
     void setUp() {
         cookie = Session.login();
+        subscriptionRepository.findAll().forEach(s -> subscriptionRepository.delete(s.id()));
+        for (Frequency frequency : Frequency.values()) {
+            String key = "summary." + frequency.name().toLowerCase(Locale.ROOT);
+            settings.remove(key + ".run");
+            settings.remove(key + ".until");
+        }
     }
 
     /** Tests that move a clock store rejections dated in the future; no other test may find them. */
@@ -481,7 +489,6 @@ class PartialFailureIT {
     @Test
     void postponedRunPicksUpWhatTheOutageHeldBack() {
         subscribe("postponed@example.pl", "daily");
-        settings.remove("summary.daily.until");
         Instant firedAt = aMinuteAgoToday();
         librusOutage(true);
         try {
@@ -512,7 +519,6 @@ class PartialFailureIT {
     @Test
     void retryIncludesWhatItsOwnSyncNotices() {
         subscribe("own-sync@example.pl", "daily");
-        settings.remove("summary.daily.until");
         AtomicBoolean recovered = new AtomicBoolean();
         SyncService noticing = new SyncService(children, data, childService, timeline, context, rejections) {
             @Override
@@ -542,7 +548,6 @@ class PartialFailureIT {
     @Test
     void runThatMailsNobodyLeavesItsEntriesToTheNextRun() {
         subscribe("twice-a-day@example.pl", "daily");
-        settings.remove("summary.daily.until");
         Instant morning = LocalDate.now(context.zone()).minusDays(10).atTime(10, 0).atZone(context.zone()).toInstant();
         summaries.sendDue(Frequency.DAILY, morning);
         notice("Between two runs of one day", morning.plus(1, ChronoUnit.HOURS));
@@ -661,7 +666,6 @@ class PartialFailureIT {
                 return List.of();
             }
         }, dispatches, timeline, settings, childService, sync, mailer, context);
-        settings.remove("summary.weekly.until");
         Instant at = Instant.now().truncatedTo(ChronoUnit.MINUTES);
 
         service.sendDue(Frequency.WEEKLY, at);

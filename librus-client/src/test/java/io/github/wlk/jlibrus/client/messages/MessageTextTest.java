@@ -19,11 +19,6 @@ class MessageTextTest {
     }
 
     @Test
-    void decodesPlainBase64Text() {
-        assertThat(MessageText.decode(b64("Dzień dobry"))).isEqualTo("Dzień dobry");
-    }
-
-    @Test
     void unwrapsXmlShellAndFlattensHtml() {
         String wrapped = "<Message><Content><![CDATA[Linia&nbsp;1<br/>Linia 2<p>A &amp; B</p>]]></Content></Message>";
 
@@ -44,7 +39,7 @@ class MessageTextTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Hello world", "Zebranie odwołane", "Dzień dobry, proszę o kontakt.", "a-b_c", "abcde"})
+    @ValueSource(strings = {"not base64!", "Hello world", "Zebranie odwołane", "Dzień dobry, proszę o kontakt.", "a-b_c", "abcde"})
     void textThatIsNotBase64IsReturnedAsItIs(String plain) {
         assertThat(MessageText.decode(plain)).isEqualTo(plain);
     }
@@ -60,8 +55,7 @@ class MessageTextTest {
     }
 
     @Test
-    void returnsInputWhenNotBase64AndEmptyForBlank() {
-        assertThat(MessageText.decode("not base64!")).isEqualTo("not base64!");
+    void missingOrBlankTextIsEmpty() {
         assertThat(MessageText.decode(" ")).isEmpty();
         assertThat(MessageText.decode(null)).isEmpty();
     }

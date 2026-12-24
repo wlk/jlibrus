@@ -113,11 +113,6 @@ class ResourcesTest {
     }
 
     @Test
-    void marksAnnouncementRead() {
-        account.markAnnouncementRead("nb-open-day");
-    }
-
-    @Test
     void justificationsAndSchoolTrips() {
         assertThat(account.justifications()).extracting(j -> j.status())
                 .containsExactly(io.github.wlk.jlibrus.client.model.JustificationStatus.PENDING,

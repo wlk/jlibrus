@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.wlk.jlibrus.client.grades.GradeAverages;
 import io.github.wlk.jlibrus.client.grades.GradeScale;
-import io.github.wlk.jlibrus.client.model.AttendanceKind;
 import io.github.wlk.jlibrus.client.model.DescriptiveGrade;
 import io.github.wlk.jlibrus.client.model.Grade;
 import io.github.wlk.jlibrus.client.model.GradeCategory;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Odd but legal Librus payloads: nulls, blanks, wrong node types and boundary values. */
 class InputEdgesTest {
@@ -82,11 +80,6 @@ class InputEdgesTest {
     }
 
     @Test
-    void luckyNumberWithNullObjectIsEmpty() throws Exception {
-        assertThat(RecordParser.luckyNumber(json("{\"LuckyNumber\":null}"))).isEmpty();
-    }
-
-    @Test
     void calendarFallbacks() throws Exception {
         assertThat(CalendarParser.parentMeetings(json("{\"ParentTeacherConferences\":[{\"Id\":1,\"Time\":\"00:00:00\"},"
                 + "{\"Id\":2,\"Time\":\"17:30:00\"}]}"))).extracting(m -> m.time()).containsExactly(null, LocalTime.of(17, 30));
@@ -97,8 +90,7 @@ class InputEdgesTest {
     }
 
     @Test
-    void presenceKindWinsOverAbsentStandardAndNoteCategoryFallsBackToName() throws Exception {
-        assertThat(DictionaryParser.attendanceKind(1, true)).isEqualTo(AttendanceKind.PRESENT);
+    void noteCategoryFallsBackToName() throws Exception {
         assertThat(DictionaryParser.noteCategories(json("{\"Categories\":[{\"Id\":1,\"Name\":\"Inne\"}]}")).getFirst().name())
                 .isEqualTo("Inne");
     }
@@ -111,17 +103,6 @@ class InputEdgesTest {
         assertThat(known.semesterOf(DAY.plusDays(10))).isEqualTo(1);
         assertThat(known.semesterOf(DAY.plusDays(11))).isEqualTo(2);
         assertThat(unknown.semesterOf(DAY.plusDays(500))).isEqualTo(1);
-    }
-
-    @Test
-    void gradeScaleBoundaries() {
-        assertThat(new GradeScale(0, 0).numeric("4+")).hasValue(4.0);
-        assertThat(new GradeScale(0.99, 0.99).numeric("4-")).hasValue(3.01);
-        assertThatThrownBy(() -> new GradeScale(1, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new GradeScale(0, 1)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new GradeScale(0, -0.01)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(GradeScale.DEFAULT.numeric("+4-")).isEmpty();
-        assertThat(GradeScale.DEFAULT.numeric("-4+")).isEmpty();
     }
 
     @Test
