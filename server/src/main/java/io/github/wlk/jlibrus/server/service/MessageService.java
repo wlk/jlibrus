@@ -45,12 +45,12 @@ public class MessageService {
     }
 
     /**
-     * Opens a message; Librus marks it read, so cached lists and counts are forgotten once the request has gone out,
-     * also when the answer fails: Librus may have marked it read before failing. A failure before the request (a bad
-     * id, the login) keeps them, so they can still be shown while Librus is down.
+     * Opens a message; Librus marks it read, so the child's cached lists and counts are forgotten once the request
+     * has gone out, also when the answer fails: Librus may have marked it read before failing. A failure before the
+     * request (a bad id, the login) keeps them, so they can still be shown while Librus is down.
      */
     public Message open(String id, Mailbox mailbox, String messageId) {
-        return messages(id).open(mailbox, messageId, data::forgetMessages);
+        return messages(id).open(mailbox, messageId, () -> data.forgetMessagesOf(id));
     }
 
     /** The download link of an attachment; Librus links attachments by message alone. */
@@ -59,12 +59,12 @@ public class MessageService {
     }
 
     /**
-     * Sends a message or reply; the sent mailbox changes, so cached lists are forgotten once the message has been
+     * Sends a message or reply; the sent mailbox changes, so the child's cached lists are forgotten once it has been
      * posted, also when the send fails: an error after Librus stored the message tells the user to check the outbox,
      * which must not be an older copy. A failure before the post keeps them.
      */
     public SentMessage send(String id, OutgoingMessage message) {
-        return messages(id).send(message, data::forgetMessages);
+        return messages(id).send(message, () -> data.forgetMessagesOf(id));
     }
 
     private MessagesClient messages(String id) {

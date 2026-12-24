@@ -9,12 +9,11 @@ import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
-import io.quarkus.cache.Cache;
-import io.quarkus.cache.CacheInvalidate;
 import io.quarkus.cache.CacheInvalidateAll;
 import io.quarkus.cache.CacheKey;
-import io.quarkus.cache.CacheName;
+import io.quarkus.cache.CacheManager;
 import io.quarkus.cache.CacheResult;
+import io.quarkus.cache.CompositeCacheKey;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -58,13 +57,13 @@ public class LibrusData {
     private static final int PAGE_SIZE = 20;
 
     private final Children children;
-    private final Cache directoryCache;
+    private final CacheManager caches;
     private final EnabledModules modules;
 
     @Inject
-    public LibrusData(Children children, @CacheName(DIRECTORY) Cache directoryCache, EnabledModules modules) {
+    public LibrusData(Children children, CacheManager caches, EnabledModules modules) {
         this.children = children;
-        this.directoryCache = directoryCache;
+        this.caches = caches;
         this.modules = modules;
     }
 
@@ -131,18 +130,27 @@ public class LibrusData {
     }
 
     /** One child's records only; the timetable, the messages and the other children stay cached. */
-    @CacheInvalidate(cacheName = RECORDS)
-    public void forgetRecordsOf(@CacheKey String childId) {
-        // annotation does the work
+    public void forgetRecordsOf(String childId) {
+        forget(RECORDS, childId);
     }
 
-    public void forgetDirectory(String childId) {
-        directoryCache.invalidate(childId).await().indefinitely();
+    public void forgetDirectoryOf(String childId) {
+        forget(DIRECTORY, childId);
     }
 
-    @CacheInvalidateAll(cacheName = MESSAGES)
-    public void forgetMessages() {
-        // annotations do the work
+    /** One child's message lists and unread counts; every child has a mailbox of its own. */
+    public void forgetMessagesOf(String childId) {
+        forget(MESSAGES, childId);
+    }
+
+    private void forget(String cacheName, String childId) {
+        caches.getCache(cacheName).orElseThrow().invalidateIf(key -> childId.equals(childOf(key)))
+                .await().indefinitely();
+    }
+
+    /** The child a cache key belongs to: every key here is the child's id, alone or as the first of several parts. */
+    private static Object childOf(Object key) {
+        return key instanceof CompositeCacheKey parts ? parts.getKeyElements()[0] : key;
     }
 
     @CacheInvalidateAll(cacheName = DIRECTORY)
