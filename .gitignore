@@ -12,3 +12,4 @@ out/
 data/
 .env
 .claude/settings.local.json
+.claude/worktrees/
