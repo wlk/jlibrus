@@ -37,6 +37,17 @@ class AccountSettingsTest {
     }
 
     @Test
+    void twoAccountsWithOneLoginAreAnErrorNamingBoth() {
+        assertThatThrownBy(() -> AccountSettings.parse(Map.of(
+                "LIBRUS_ACCOUNT_1_LOGIN", "1234567u", "LIBRUS_ACCOUNT_1_PASSWORD", "p1",
+                "LIBRUS_ACCOUNT_2_LOGIN", "7654321u", "LIBRUS_ACCOUNT_2_PASSWORD", "p2",
+                "LIBRUS_ACCOUNT_3_LOGIN", " 1234567u ", "LIBRUS_ACCOUNT_3_PASSWORD", "p3")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("LIBRUS_ACCOUNT_1").hasMessageContaining("LIBRUS_ACCOUNT_3")
+                .hasMessageNotContaining("1234567u");
+    }
+
+    @Test
     void passwordNeverPrinted() {
         assertThat(new AccountSettings(1, "l", "secret", null).toString()).doesNotContain("secret");
     }

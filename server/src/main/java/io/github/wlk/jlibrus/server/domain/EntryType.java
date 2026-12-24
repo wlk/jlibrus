@@ -67,7 +67,7 @@ public enum EntryType {
         return Arrays.stream(csv.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(s -> valueOf(s.toUpperCase(Locale.ROOT)))
+                .map(s -> Codes.parse(EntryType.class, "Entry type", s))
                 .collect(Collectors.toUnmodifiableSet());
     }
 }

@@ -31,8 +31,17 @@ export function routes() {
   return ALL_ROUTES.filter(([, , modules]) => modules.length === 0 || moduleOn(...modules));
 }
 
+// A part that is not valid percent-encoding ("%") stays as typed: the view then treats it like any unknown parameter.
+function decodePart(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch (e) {
+    return part;
+  }
+}
+
 export function currentRoute() {
-  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodePart);
   const name = routes().some(([route]) => route === parts[0]) ? parts[0] : 'dashboard';
   return { name, params: parts.slice(1) };
 }

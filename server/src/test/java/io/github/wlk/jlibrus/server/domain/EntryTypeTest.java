@@ -22,7 +22,8 @@ class EntryTypeTest {
 
     @Test
     void rejectsUnknownTypes() {
-        assertThatThrownBy(() -> EntryType.parseSet("GRADE,NOPE")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> EntryType.parseSet("GRADE,NOPE")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown entry type: NOPE");
     }
 
     @Test

@@ -4,7 +4,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.wlk.jlibrus.server.domain.EmailAddress;
 import io.github.wlk.jlibrus.server.domain.EntryType;
 import io.github.wlk.jlibrus.server.domain.Subscription;
+import io.github.wlk.jlibrus.server.domain.TimelineEntry;
 import io.github.wlk.jlibrus.server.domain.summary.Frequency;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +22,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** Not-found answers, cascading deletes, transactional batches and column conversions (SQLite). */
 class PersistenceEdgesTest {
@@ -83,6 +86,39 @@ class PersistenceEdgesTest {
 
         assertThat(jdbc.query("SELECT entry_key FROM timeline_entry", s -> { }, r -> r.getString(1))).isEmpty();
         assertThat(jdbc.batch(insert, List.of(), (s, key) -> { })).isZero();
+    }
+
+    @Test
+    void batchWhoseBinderThrowsIsRolledBackCompletely() {
+        String insert = "INSERT INTO timeline_entry (child_id, entry_key, entry_type, title, noticed_at) VALUES ('kid', ?, 'GRADE', 't', 0)";
+        IllegalStateException failure = new IllegalStateException("cannot bind");
+
+        assertThatThrownBy(() -> jdbc.batch(insert, List.of("ok", "bad"), (s, key) -> {
+            if ("bad".equals(key)) {
+                throw failure;
+            }
+            s.setString(1, key);
+        })).isSameAs(failure);
+
+        assertThat(jdbc.query("SELECT entry_key FROM timeline_entry", s -> { }, r -> r.getString(1))).isEmpty();
+    }
+
+    @Test
+    void entriesStoredBeforeNamesLostTheirLimitKeepTheirNames() {
+        try (HikariDataSource upgraded = DatabaseProducer.createDataSource(
+                new TestDatabaseConfig("jdbc:sqlite:" + dir.resolve("upgraded.db"), null, null))) {
+            Flyway.configure().dataSource(upgraded).locations("classpath:db/migration").target("3").load().migrate();
+            Jdbc old = new Jdbc(upgraded);
+            old.update("INSERT INTO timeline_entry (child_id, entry_key, entry_type, title, subject, author, noticed_at) "
+                    + "VALUES ('kid', 'GRADE:1', 'GRADE', 't', 'Matematyka', 'Anna Nowak', 0), "
+                    + "('kid', 'NOTE:2', 'NOTE', 't', NULL, NULL, 0)", s -> { });
+
+            DatabaseProducer.migrate(upgraded);
+
+            assertThat(new TimelineRepository(old).findRecent("kid", Set.of(EntryType.values()), 10))
+                    .extracting(TimelineEntry::key, TimelineEntry::subject, TimelineEntry::author)
+                    .containsExactly(tuple("GRADE:1", "Matematyka", "Anna Nowak"), tuple("NOTE:2", null, null));
+        }
     }
 
     @Test
