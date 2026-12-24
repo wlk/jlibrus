@@ -114,15 +114,28 @@ class RenewalPathsTest {
     }
 
     @Test
-    void loginPageAfterRenewalIsAnExpiredSessionNotAMarkedNotice() {
+    void loginPageAfterAPasswordLoginIsAnExpiredSessionNotAMarkedNotice() {
         loginWithRefreshingTokens()
                 .on("/gateway/api/2.0/SchoolNotices/MarkAsRead/z", Reply.html(200, "\n<!DOCTYPE html><html>login</html>"));
         LibrusAccount account = LibrusAccount.builder(new Credentials("1u", "p"))
                 .endpoints(LibrusEndpoints.singleHost(server.base())).build();
 
         assertThatThrownBy(() -> account.markAnnouncementRead("z")).isInstanceOf(LibrusException.SessionExpired.class);
-        assertThat(server.count("/gateway/api/2.0/SchoolNotices/MarkAsRead/z")).isEqualTo(2);
-        assertThat(posts()).as("no password login beyond the first").isEqualTo(1);
+        assertThat(server.count("/gateway/api/2.0/SchoolNotices/MarkAsRead/z")).isEqualTo(3);
+        assertThat(posts()).as("the first login and one more").isEqualTo(2);
+    }
+
+    /** The token refresh works but the session behind it is dead: only a password login brings it back. */
+    @ParameterizedTest(name = "HTTP {0}, body \"{1}\"")
+    @CsvSource({"200, <html>login</html>", "401, {}"})
+    void postStillRejectedAfterRefreshLogsInAgain(int status, String body) {
+        AtomicInteger calls = new AtomicInteger();
+        loginWithRefreshingTokens().on("/gateway/api/2.0/SchoolNotices/MarkAsRead/dead",
+                s -> calls.incrementAndGet() <= 2 ? Reply.html(status, body) : Reply.json(200, "{}"));
+
+        assertThat(new Gateway(session(), new ObjectMapper()).post("SchoolNotices/MarkAsRead/dead").body()).isEqualTo("{}");
+        assertThat(calls).hasValue(3);
+        assertThat(posts()).isEqualTo(2);
     }
 
     @Test
