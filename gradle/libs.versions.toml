@@ -19,7 +19,7 @@ pmd = "7.30.0"
 spotbugs = "4.10.5"
 spotbugsPlugin = "6.5.13"
 findsecbugs = "1.14.0"
-errorprone = "2.53.0"
+errorprone = "2.54.0"
 errorpronePlugin = "5.2.0"
 dependencyCheck = "13.1.0"
 
