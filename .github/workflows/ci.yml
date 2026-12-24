@@ -136,6 +136,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+      - id: gradle-cache
+        uses: ./.github/actions/docker-gradle-cache
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The images take the Ubuntu security updates of this day (OS_UPDATES_DATE in the Dockerfile).
       - name: Date of the OS updates
@@ -145,6 +147,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-contexts: gradle-cache=${{ steps.gradle-cache.outputs.path }}
           target: server
           load: true
           tags: jlibrus/server:ci
@@ -155,6 +158,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-contexts: gradle-cache=${{ steps.gradle-cache.outputs.path }}
           target: librus-mock
           push: false
           build-args: OS_UPDATES_DATE=${{ steps.os-updates.outputs.date }}
