@@ -14,9 +14,17 @@ runs:
         distribution: temurin
         java-version: '25'
     - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-    # The tasks of the Dockerfile's dependency layer: only what the restored cache lacks is downloaded.
+    # The tasks of the Dockerfile's dependency layer. Nothing is compiled, as there: compiling would also download what
+    # resolveDependencies forgot, and only builds without this cache, such as a local one, would fail for it.
+    # Offline first, because Gradle changes its cache at every online run, also when it downloads nothing, and the
+    # layer is reused only for an unchanged cache.
     - shell: bash
-      run: ./gradlew resolveDependencies :server:quarkusBuildAppModel --console=plain
+      run: |
+        tasks=(resolveDependencies :server:quarkusBuildAppModel -x :librus-client:compileJava -x :server:compileJava)
+        ./gradlew --offline "${tasks[@]}" --console=plain || {
+          echo "::notice::The restored Gradle cache lacks dependencies of the Docker build; downloading them"
+          ./gradlew "${tasks[@]}" --console=plain
+        }
     # Hard links, so nothing is copied; Gradle asks for a read-only cache without lock files and gc.properties.
     - id: collect
       shell: bash
