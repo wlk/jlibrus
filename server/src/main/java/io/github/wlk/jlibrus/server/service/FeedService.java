@@ -139,7 +139,7 @@ public class FeedService {
     private String render(CalendarFeed feed) {
         List<Source> sources = childService.ids().stream().filter(feed::includesChild).map(this::source).toList();
         List<Read> usable = FeedSources.usable(sources)
-                .orElseThrow(() -> new LibrusException.ServiceUnavailable("children failing: " + failing(sources)));
+                .orElseThrow(() -> new LibrusException.ServiceUnavailable(failing(sources)));
         List<CalendarItem> events = feed.events(usable, sources.size() > 1);
         return new ICalendarWriter(context.zone(), context.clock()::instant).write(feed.name(), events);
     }
@@ -172,9 +172,12 @@ public class FeedService {
         }
     }
 
-    /** Which children failed, for the server log only (see {@link #renderOrLastGood}). */
+    /** Why no child could be drawn, for the server log only (see {@link #renderOrLastGood}). */
     private static String failing(List<Source> sources) {
-        return sources.stream().filter(Failed.class::isInstance).map(Failed.class::cast)
+        if (sources.isEmpty()) {
+            return "none of its children is configured";
+        }
+        return "children failing: " + sources.stream().filter(Failed.class::isInstance).map(Failed.class::cast)
                 .map(failed -> failed.childId() + " (" + failed.reason() + ")").collect(Collectors.joining(", "));
     }
 }

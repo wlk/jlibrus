@@ -78,7 +78,7 @@ class FeedSourcesTest {
     }
 
     @Test
-    void feedWithoutChildrenIsDrawnEmpty() {
-        assertThat(FeedSources.usable(List.of())).contains(List.of());
+    void feedWhoseChildrenAreNoLongerConfiguredIsNotDrawnEmpty() {
+        assertThat(FeedSources.usable(List.of())).isEmpty();
     }
 }
