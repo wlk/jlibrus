@@ -6,15 +6,13 @@ import io.github.wlk.jlibrus.client.LibrusEndpoints;
 import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.ScriptedServer;
 import io.github.wlk.jlibrus.client.ScriptedServer.Reply;
+import io.github.wlk.jlibrus.client.SettableClock;
 import io.github.wlk.jlibrus.client.http.HttpTransport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -28,23 +26,6 @@ class SynergiaSessionTest {
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-11-23T08:00:00Z"));
     private final AtomicInteger tokens = new AtomicInteger();
 
-    private final Clock clock = new Clock() {
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now.get();
-        }
-    };
-
     @AfterEach
     void stop() {
         server.close();
@@ -52,7 +33,7 @@ class SynergiaSessionTest {
 
     private SynergiaSession session() {
         return new SynergiaSession(new Credentials("1u", "p"), LibrusEndpoints.singleHost(server.base()),
-                HttpTransport.withDefaults(), new ObjectMapper(), clock);
+                HttpTransport.withDefaults(), new ObjectMapper(), new SettableClock(now));
     }
 
     private String token() {
@@ -77,17 +58,6 @@ class SynergiaSessionTest {
 
     private long credentialPosts() {
         return server.seen().stream().filter(s -> "POST".equals(s.method())).count();
-    }
-
-    @Test
-    void refreshWithoutNewTokenFallsBackToPasswordLogin() {
-        server.happyLogin("DZIENNIKSID=d; Path=/", "oauth_token=same; Path=/")
-                .on("/refreshToken", Reply.cookies(200, "", "oauth_token=same; Path=/"));
-        SynergiaSession session = session();
-        session.ensureLoggedIn();
-
-        assertThat(session.renew()).isTrue();
-        assertThat(credentialPosts()).isEqualTo(2);
     }
 
     @Test

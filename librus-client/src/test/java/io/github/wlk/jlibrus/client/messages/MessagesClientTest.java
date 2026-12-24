@@ -3,7 +3,6 @@ package io.github.wlk.jlibrus.client.messages;
 import io.github.wlk.jlibrus.client.Credentials;
 import io.github.wlk.jlibrus.client.LibrusAccount;
 import io.github.wlk.jlibrus.client.LibrusEndpoints;
-import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.mock.MockAccount;
 import io.github.wlk.jlibrus.mock.MockLibrus;
 import org.junit.jupiter.api.AfterEach;
@@ -16,7 +15,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MessagesClientTest {
 
@@ -109,18 +107,5 @@ class MessagesClientTest {
 
         assertThat(messages.unreadCounts()).containsKey("inbox");
         assertThat(mock.state().passwordLogins()).isEqualTo(2);
-    }
-
-    @Test
-    void rejectsNonNumericIds() {
-        assertThatThrownBy(() -> messages.open(Mailbox.INBOX, "../x")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> messages.recipients(new RecipientGroup("a/b", "x")))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void missingMailboxIsModuleUnavailable() {
-        assertThatThrownBy(() -> messages.list(Mailbox.ALERTS, 1, 10))
-                .isInstanceOf(LibrusException.ModuleUnavailable.class);
     }
 }

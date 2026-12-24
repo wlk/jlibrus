@@ -49,7 +49,7 @@ class ParserRulesTest {
 
     @ParameterizedTest
     @CsvSource({"1, false, ABSENT", "2, false, LATE", "3, false, EXCUSED", "4, false, RELEASED", "100, false, PRESENT",
-            "1266, true, PRESENT", "2, true, LATE", "999, false, PRESENT"})
+            "1, true, PRESENT", "1266, true, PRESENT", "2, true, LATE", "999, false, PRESENT"})
     void attendanceKindFromStandardType(long standard, boolean presence, AttendanceKind expected) {
         assertThat(DictionaryParser.attendanceKind(standard, presence)).isEqualTo(expected);
     }
@@ -122,6 +122,7 @@ class ParserRulesTest {
     @Test
     void luckyNumberMissingMeansEmpty() throws Exception {
         assertThat(RecordParser.luckyNumber(json("{}"))).isEmpty();
+        assertThat(RecordParser.luckyNumber(json("{\"LuckyNumber\":null}"))).isEmpty();
         assertThat(RecordParser.luckyNumber(json("{\"LuckyNumber\":{\"LuckyNumber\":7}}"))).isEmpty();
     }
 
