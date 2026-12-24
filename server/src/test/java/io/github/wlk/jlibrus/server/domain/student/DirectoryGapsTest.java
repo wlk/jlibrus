@@ -13,6 +13,7 @@ import io.github.wlk.jlibrus.client.model.NotePolarity;
 import io.github.wlk.jlibrus.client.model.ParentMeeting;
 import io.github.wlk.jlibrus.client.model.TeacherAbsence;
 import io.github.wlk.jlibrus.server.domain.TestStudent;
+import io.github.wlk.jlibrus.server.domain.student.DirectoryGap.Kind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -44,25 +45,26 @@ class DirectoryGapsTest {
     void completeDirectoryHasNoGaps() {
         StudentRecords sample = TestStudent.records();
         StudentRecords known = with(sample.grades(), sample.attendances().subList(0, 2), sample.events(), sample.notes());
-        assertThat(DirectoryGaps.stale(directory, known)).isFalse();
-        assertThat(DirectoryGaps.stale(directory, sample)).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(), List.of()))).isFalse();
+        assertThat(DirectoryGaps.in(directory, known)).isEmpty();
+        assertThat(DirectoryGaps.in(directory, sample)).containsExactly(new DirectoryGap(Kind.LESSON, 999));
+        assertThat(DirectoryGaps.in(directory, with(List.of(), List.of(), List.of(), List.of()))).isEmpty();
     }
 
     @Test
     void unknownGradeReferencesAreGaps() {
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(999, 1L, 11L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, 77L, 11L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, 1L, 77L)), List.of(), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(grade(100, null, null)), List.of(), List.of(), List.of()))).isFalse();
+        List<Grade> grades = List.of(grade(999, 1L, 11L), grade(100, 77L, 11L), grade(100, 1L, 78L), grade(100, null, null));
+
+        assertThat(DirectoryGaps.in(directory, with(grades, List.of(), List.of(), List.of()))).containsExactlyInAnyOrder(
+                new DirectoryGap(Kind.SUBJECT, 999), new DirectoryGap(Kind.GRADE_CATEGORY, 77),
+                new DirectoryGap(Kind.PERSON, 78));
     }
 
     /** A timeline entry or agenda item names this person, so a missing one must not be stored as nobody. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("recordsOfTeacher")
     void unknownPersonIsAGapWhereverARecordNamesOne(String kind, LongFunction<StudentRecords> recordsOf) {
-        assertThat(DirectoryGaps.stale(directory, recordsOf.apply(77))).as("unknown").isTrue();
-        assertThat(DirectoryGaps.stale(directory, recordsOf.apply(11))).as("known").isFalse();
+        assertThat(DirectoryGaps.in(directory, recordsOf.apply(77))).containsExactly(new DirectoryGap(Kind.PERSON, 77));
+        assertThat(DirectoryGaps.in(directory, recordsOf.apply(11))).isEmpty();
     }
 
     static Stream<Arguments> recordsOfTeacher() {
@@ -109,11 +111,10 @@ class DirectoryGapsTest {
         CalendarEvent unknownSubject = new CalendarEvent(1, "x", TODAY, null, 31L, null, null, null, null, null, null);
         Note unknownNoteCategory = new Note(1, "x", 99L, null, TODAY, NotePolarity.NEUTRAL);
 
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(unknownLesson), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(unknownType), List.of(), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(noLesson), List.of(), List.of()))).isFalse();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(unknownCategory), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(unknownSubject), List.of()))).isTrue();
-        assertThat(DirectoryGaps.stale(directory, with(List.of(), List.of(), List.of(), List.of(unknownNoteCategory)))).isTrue();
+        assertThat(DirectoryGaps.in(directory, with(List.of(), List.of(unknownLesson, unknownType, noLesson),
+                List.of(unknownCategory, unknownSubject), List.of(unknownNoteCategory)))).containsExactlyInAnyOrder(
+                new DirectoryGap(Kind.LESSON, 777), new DirectoryGap(Kind.ATTENDANCE_TYPE, 555),
+                new DirectoryGap(Kind.EVENT_CATEGORY, 31), new DirectoryGap(Kind.SUBJECT, 31),
+                new DirectoryGap(Kind.NOTE_CATEGORY, 99));
     }
 }
