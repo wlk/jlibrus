@@ -132,7 +132,8 @@ class ChildrenApiIT {
                 .body(Map.of("recipientIds", List.of(), "topic", "x", "text", "y"))
                 .post(OLA + "/messages").then().statusCode(400);
         Session.as(cookie).get(OLA + "/messages?mailbox=outbox").then().statusCode(200).body("total", greaterThan(0));
-        Session.as(cookie).get(OLA + "/messages?mailbox=spam").then().statusCode(400);
+        Session.as(cookie).get(OLA + "/messages?mailbox=spam").then().statusCode(400)
+                .body("message", equalTo("Unknown mailbox: spam"));
     }
 
     @Test

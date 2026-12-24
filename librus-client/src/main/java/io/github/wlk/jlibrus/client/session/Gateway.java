@@ -7,6 +7,7 @@ import io.github.wlk.jlibrus.client.LibrusException;
 import io.github.wlk.jlibrus.client.http.HttpResult;
 import io.github.wlk.jlibrus.client.parse.Json;
 
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -63,7 +64,14 @@ public final class Gateway {
                 session.http().postJson(session.endpoints().gateway(resource), "{}")));
     }
 
-    /** POST without body to an idempotent action such as {@code SchoolNotices/MarkAsRead/{id}}. */
+    /**
+     * POST without body to an idempotent action such as {@code SchoolNotices/MarkAsRead/{id}}. A success without
+     * JSON counts, because Librus may confirm an action with an empty body; only a page after the renewal does not.
+     * Such a page, or a 401, after a token refresh gets one password login, like a read.
+     * An answer that is still a 401 then is returned like any other refusal.
+     *
+     * @throws LibrusException.SessionExpired when the renewed session still gets a page (the login page)
+     */
     public HttpResult post(String resource) {
         return session.exclusive(() -> postWithRenewal(resource));
     }
@@ -72,8 +80,10 @@ public final class Gateway {
         session.ensureLoggedIn();
         HttpResult result = postOnce(resource);
         if (isExpired(result)) {
-            session.renew();
-            result = postOnce(resource);
+            result = renewAndRetry(() -> postOnce(resource), Gateway::isRejected);
+        }
+        if (isPage(result)) {
+            throw stillExpired(resource);
         }
         return result;
     }
@@ -86,19 +96,23 @@ public final class Gateway {
         session.ensureLoggedIn();
         HttpResult result = request.get();
         if (isExpired(result)) {
-            result = renewAndRetry(request);
+            result = renewAndRetry(request, Gateway::isExpired);
         }
         if (isExpired(result)) {
-            throw new LibrusException.SessionExpired("Librus keeps rejecting the session for " + resource);
+            throw stillExpired(resource);
         }
         return classify(resource, result);
     }
 
-    /** Renews and retries; a refreshed token that is still rejected gets one password login, never a second. */
-    private HttpResult renewAndRetry(Supplier<HttpResult> request) {
+    private static LibrusException.SessionExpired stillExpired(String resource) {
+        return new LibrusException.SessionExpired("Librus keeps rejecting the session for " + resource);
+    }
+
+    /** Renews and retries; a refreshed token that is {@code stillExpired} gets one password login, never a second. */
+    private HttpResult renewAndRetry(Supplier<HttpResult> request, Predicate<HttpResult> stillExpired) {
         boolean passwordLogin = session.renew();
         HttpResult result = request.get();
-        if (isExpired(result) && !passwordLogin) {
+        if (stillExpired.test(result) && !passwordLogin) {
             session.relogin();
             result = request.get();
         }
@@ -111,10 +125,20 @@ public final class Gateway {
 
     /** A plain 401, or an HTML login page where JSON was expected, means the session is gone. */
     static boolean isExpired(HttpResult result) {
-        if (result.status() == 401) {
-            return !isInsufficientScopes(result);
-        }
-        return result.isSuccess() && !result.looksLikeJson();
+        return isUnauthorized(result) || (result.isSuccess() && !result.looksLikeJson());
+    }
+
+    /** Like {@link #isExpired}, but an answer that is neither JSON nor a page may be how Librus confirms an action. */
+    private static boolean isRejected(HttpResult result) {
+        return isUnauthorized(result) || isPage(result);
+    }
+
+    private static boolean isUnauthorized(HttpResult result) {
+        return result.status() == 401 && !isInsufficientScopes(result);
+    }
+
+    private static boolean isPage(HttpResult result) {
+        return result.isSuccess() && result.body().stripLeading().startsWith("<");
     }
 
     private static boolean isInsufficientScopes(HttpResult result) {

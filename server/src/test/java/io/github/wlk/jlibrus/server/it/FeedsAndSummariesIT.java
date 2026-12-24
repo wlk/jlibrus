@@ -71,6 +71,18 @@ class FeedsAndSummariesIT {
     }
 
     @Test
+    void feedOfAChildNoLongerConfiguredIsUnavailableRatherThanEmpty() {
+        var feed = Session.as(cookie).contentType("application/json")
+                .body(Map.of("name", "Absolwent", "childIds", List.of("0000000u"), "types", List.of("EVENT")))
+                .post("/api/feeds").then().statusCode(200).extract();
+
+        RestAssured.get(feed.<String>path("path")).then().statusCode(503)
+                .body("message", equalTo("Calendar temporarily unavailable"));
+
+        Session.as(cookie).delete("/api/feeds/" + feed.<String>path("id")).then().statusCode(204);
+    }
+
+    @Test
     void subscriptionValidation() {
         Session.as(cookie).contentType("application/json")
                 .body(Map.of("email", "not-an-email", "frequencies", List.of("DAILY"), "types", List.of("GRADE")))

@@ -9,7 +9,9 @@ import io.github.wlk.jlibrus.server.domain.account.LibrusFailures;
 import io.github.wlk.jlibrus.server.domain.account.RejectedLogin;
 import io.github.wlk.jlibrus.server.domain.agenda.AgendaItem;
 import io.github.wlk.jlibrus.server.domain.student.Directory;
+import io.github.wlk.jlibrus.server.domain.student.DirectoryGap;
 import io.github.wlk.jlibrus.server.domain.student.DirectoryGaps;
+import io.github.wlk.jlibrus.server.domain.student.DirectoryReload;
 import io.github.wlk.jlibrus.server.domain.student.StudentRecords;
 import io.github.wlk.jlibrus.server.domain.timeline.NoticePolicy;
 import io.github.wlk.jlibrus.server.domain.timeline.TimelineExtractor;
@@ -21,7 +23,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,7 +42,6 @@ import java.util.concurrent.locks.ReentrantLock;
 public class SyncService {
 
     private static final Logger LOG = Logger.getLogger(SyncService.class);
-    static final Duration DIRECTORY_REFRESH_COOLDOWN = Duration.ofHours(1);
     static final long WAIT_FOR_RUNNING_SYNC_MINUTES = 5;
 
     /**
@@ -73,7 +73,7 @@ public class SyncService {
     private final AppContext context;
     private final LoginRejections rejections;
     private final ReentrantLock running = new ReentrantLock();
-    private final Map<String, Instant> directoryRefreshed = new ConcurrentHashMap<>();
+    private final Map<String, DirectoryReload> directoryReloads = new ConcurrentHashMap<>();
 
     @Inject
     public SyncService(Children children, LibrusData data, ChildService childService, TimelineRepository timeline,
@@ -157,18 +157,22 @@ public class SyncService {
         return new TimelineExtractor(childId, directory, context.zone(), context.locale()).extract(records, agenda, inbox);
     }
 
-    /** Entries are written once, so names must resolve: refetch reference data that misses ids (rate limited). */
+    /** Entries are written once, so names must resolve: loads reference data that misses ids again. */
     private Directory freshDirectory(String childId, StudentRecords records) {
         Directory directory = data.directory(childId);
         Instant now = context.clock().instant();
-        Instant last = directoryRefreshed.getOrDefault(childId, Instant.EPOCH);
-        if (DirectoryGaps.stale(directory, records) && last.plus(DIRECTORY_REFRESH_COOLDOWN).isBefore(now)) {
-            directoryRefreshed.put(childId, now);
-            data.forgetDirectoryOf(childId);
-            LOG.infof("Reference data of %s was outdated; reloaded", childId);
-            return data.directory(childId);
+        DirectoryReload last = directoryReloads.getOrDefault(childId, DirectoryReload.NONE);
+        Set<DirectoryGap> gaps = DirectoryGaps.in(directory, records);
+        if (!last.anotherMayHelp(gaps, now)) {
+            return directory;
         }
-        return directory;
+        // noted before Librus is asked: when that fails, the next sync has to load the directory anyway, once
+        directoryReloads.put(childId, new DirectoryReload(now, gaps));
+        data.forgetDirectoryOf(childId);
+        Directory reloaded = data.directory(childId);
+        directoryReloads.put(childId, new DirectoryReload(now, DirectoryGaps.in(reloaded, records)));
+        LOG.infof("Reference data of %s was outdated; reloaded", childId);
+        return reloaded;
     }
 
     /** Empty when the inbox could not be read for a reason that may go away; a disabled module is an empty inbox. */

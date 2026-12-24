@@ -154,6 +154,16 @@ abstract class RepositoryContract {
     }
 
     @Test
+    void timelineKeepsNamesOfAnyLength() {
+        TimelineEntry entry = new TimelineEntry("kid", "JUSTIFICATION:J1", EntryType.JUSTIFICATION, "t", null,
+                "Przedmiot ".repeat(50), "Anna Nowak, ".repeat(50), null, null, T0);
+
+        timeline.insertNew(List.of(entry));
+
+        assertThat(timeline.findRecent("kid", ALL_TYPES, 10)).containsExactly(entry);
+    }
+
+    @Test
     void settingKeyLongerThanTheColumnIsRefusedOnEveryDatabase() {
         SettingRepository settings = new SettingRepository(jdbc());
         String longest = "k".repeat(SettingRepository.MAX_KEY_LENGTH);
