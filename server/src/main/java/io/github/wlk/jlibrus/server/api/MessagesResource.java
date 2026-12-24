@@ -6,6 +6,7 @@ import io.github.wlk.jlibrus.client.messages.MessagePage;
 import io.github.wlk.jlibrus.client.messages.OutgoingMessage;
 import io.github.wlk.jlibrus.client.messages.Recipient;
 import io.github.wlk.jlibrus.client.messages.SentMessage;
+import io.github.wlk.jlibrus.server.domain.Codes;
 import io.github.wlk.jlibrus.server.domain.EnabledModules;
 import io.github.wlk.jlibrus.server.domain.LibrusModule;
 import io.github.wlk.jlibrus.server.service.MessageService;
@@ -22,7 +23,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** Messages of one child: mailboxes, reading, recipients and sending. */
@@ -107,8 +107,7 @@ public class MessagesResource {
     }
 
     static Mailbox mailbox(String raw) {
-        String normalised = raw.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace('/', '_');
-        return Mailbox.valueOf(normalised);
+        return Codes.parse(Mailbox.class, "Mailbox", raw.replace('-', '_').replace('/', '_'));
     }
 
     private static String blankToNull(String text) {
