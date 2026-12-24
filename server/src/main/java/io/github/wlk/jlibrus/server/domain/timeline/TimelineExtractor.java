@@ -116,7 +116,7 @@ public final class TimelineExtractor {
         String lesson = attendance.lessonNo() == null ? ""
                 : " (" + Texts.get("lesson", locale) + " " + attendance.lessonNo() + ")";
         String title = Texts.get("attendance." + kind.name(), locale) + (subject.isEmpty() ? "" : ": " + subject) + lesson;
-        return Optional.of(new TimelineEntry(childId, EntryType.ATTENDANCE.name() + ":A" + attendance.id() + ":" + kind,
+        return Optional.of(new TimelineEntry(childId, key(EntryType.ATTENDANCE, "A" + attendance.id() + ":" + kind),
                 EntryType.ATTENDANCE, title, null, blankToNull(subject),
                 blankToNull(directory.personName(attendance.teacherId())), attendance.date(),
                 instant(attendance.addedAt()), placeholder()));

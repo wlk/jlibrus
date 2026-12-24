@@ -12,7 +12,8 @@ import java.util.Optional;
  * attempt has the same window and period key, so subscribers already mailed stay blocked by their claims and the
  * rest get what they got. Before that (the run was postponed) a retry moves the run to the retry instant.
  *
- * @param at        the minute the run fired (or was last moved to); fixes the period key and the "upcoming" days
+ * @param at        the minute the run fired, or the instant a retry moved it to; fixes the period key and the
+ *                  "upcoming" days
  * @param since     where its "new" entries start (where the previous run ended)
  * @param attempt   1 for the first attempt; the run stops after {@link #MAX_ATTEMPTS}
  * @param delivered whether an attempt got as far as delivering, which fixes the window
@@ -84,6 +85,7 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
         return frequency == other.frequency && at.equals(other.at) && since.equals(other.since);
     }
 
+    /** Whether no attempt follows this one; also true for a run stored past its last attempt. */
     public boolean isLastAttempt() {
         return attempt >= MAX_ATTEMPTS;
     }
@@ -105,14 +107,6 @@ public record SummaryRun(Frequency frequency, Instant at, Instant since, int att
         if (failedDeliveries == 0) {
             return Outcome.DONE;
         }
-        return isLastAttempt() ? Outcome.INCOMPLETE : Outcome.RETRY;
-    }
-
-    /**
-     * What happens to a run after an attempt that threw before it could finish: it is attempted again, unless that
-     * was its last attempt (or the run was stored past its last attempt), which ends it.
-     */
-    public Outcome afterError() {
         return isLastAttempt() ? Outcome.INCOMPLETE : Outcome.RETRY;
     }
 

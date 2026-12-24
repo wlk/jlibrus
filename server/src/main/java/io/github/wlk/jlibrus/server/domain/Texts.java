@@ -22,7 +22,6 @@ public final class Texts {
             entry("attendance.EXCUSED", "Nieobecność usprawiedliwiona", "Excused absence"),
             entry("attendance.LATE", "Spóźnienie", "Late"),
             entry("attendance.RELEASED", "Zwolnienie", "Released"),
-            entry("attendance.PRESENT", "Obecność", "Present"),
             entry("summary.DAILY", "Dzienne podsumowanie", "Daily summary"),
             entry("summary.WEEKLY", "Tygodniowe podsumowanie", "Weekly summary"),
             entry("summary.MONTHLY", "Miesięczne podsumowanie", "Monthly summary"),

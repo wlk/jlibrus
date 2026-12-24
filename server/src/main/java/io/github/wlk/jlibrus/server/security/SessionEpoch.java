@@ -44,10 +44,9 @@ public class SessionEpoch {
     }
 
     /** Invalidates every session issued so far. */
-    public synchronized long bump() {
+    public synchronized void bump() {
         long next = current() + 1;
         settings.put(KEY, Long.toString(next));
         current = next;
-        return next;
     }
 }
