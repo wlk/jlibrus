@@ -26,11 +26,19 @@ jobs:
     needs: wrapper-validation
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      # Sets up Java and Gradle too. The docker job takes from here what its own cache lacks.
+      - id: gradle-cache
+        uses: ./.github/actions/docker-gradle-cache
+      # Before the tests: the collected files are hard links into the Gradle cache, which every online run changes.
+      - name: Hand the dependencies to the docker job
+        uses: actions/upload-artifact@v7
         with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+          name: docker-gradle-cache
+          path: ${{ steps.gradle-cache.outputs.path }}
+          if-no-files-found: error
+          # Mostly jars, which do not compress further.
+          compression-level: 0
+          retention-days: 14
       # Unit + integration tests (mock Librus only, PostgreSQL via Testcontainers), JaCoCo line coverage gate, CRAP < 10.
       - run: ./gradlew test jacocoTestCoverageVerification crapCheck --console=plain
       - name: Upload test and coverage reports
@@ -138,6 +146,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: gradle-cache
         uses: ./.github/actions/docker-gradle-cache
+        with:
+          artifact: docker-gradle-cache
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The images take the Ubuntu security updates of this day (OS_UPDATES_DATE in the Dockerfile).
       - name: Date of the OS updates
